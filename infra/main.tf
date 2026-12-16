@@ -1,0 +1,105 @@
+variable "publisher_email" {
+  type        = string
+  description = "Operations address for API Management notifications."
+}
+
+variable "audience" {
+  type        = string
+  description = "Client ID of the single-tenant API registration."
+  validation {
+    condition     = can(regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.audience))
+    error_message = "Supply a lowercase application GUID."
+  }
+}
+
+variable "model" {
+  description = "A regionally available OpenAI chat model supporting max_completion_tokens."
+  type = object({
+    name     = string
+    version  = string
+    capacity = number
+  })
+}
+
+resource "azurerm_cognitive_account" "foundry" {
+  name                  = "${var.name}-models"
+  resource_group_name   = azurerm_resource_group.demo.name
+  location              = azurerm_resource_group.demo.location
+  kind                  = "AIServices"
+  sku_name              = "S0"
+  custom_subdomain_name = "${var.name}-models"
+  local_auth_enabled    = false
+  identity {
+    type = "SystemAssigned"
+  }
+}
+
+resource "azurerm_cognitive_deployment" "classifier" {
+  name                 = "ticket-router"
+  cognitive_account_id = azurerm_cognitive_account.foundry.id
+  model {
+    format  = "OpenAI"
+    name    = var.model.name
+    version = var.model.version
+  }
+  sku {
+    name     = "GlobalStandard"
+    capacity = var.model.capacity
+  }
+}
+
+resource "azurerm_api_management" "gateway" {
+  name                = "${var.name}-gateway"
+  location            = azurerm_resource_group.demo.location
+  resource_group_name = azurerm_resource_group.demo.name
+  publisher_name      = "Support sandbox"
+  publisher_email     = var.publisher_email
+  sku_name            = "Developer_1"
+  identity {
+    type = "SystemAssigned"
+  }
+}
+
+resource "azurerm_role_assignment" "invoke" {
+  scope                = azurerm_cognitive_account.foundry.id
+  principal_id         = azurerm_api_management.gateway.identity[0].principal_id
+  role_definition_name = "Cognitive Services OpenAI User"
+}
+
+resource "azurerm_api_management_api" "support" {
+  name                  = "support"
+  display_name          = "Support routing"
+  api_management_name   = azurerm_api_management.gateway.name
+  resource_group_name   = azurerm_resource_group.demo.name
+  revision              = "1"
+  protocols             = ["https"]
+  path                  = "support"
+  subscription_required = false
+}
+
+resource "azurerm_api_management_api_policy" "routing" {
+  api_name            = azurerm_api_management_api.support.name
+  api_management_name = azurerm_api_management.gateway.name
+  resource_group_name = azurerm_resource_group.demo.name
+  xml_content = templatefile("${path.module}/policy.xml.tftpl", {
+    tenant     = data.azurerm_client_config.current.tenant_id
+    audience   = var.audience
+    host       = azurerm_cognitive_account.foundry.custom_subdomain_name
+    deployment = azurerm_cognitive_deployment.classifier.name
+  })
+}
+
+resource "azurerm_api_management_api_operation" "route" {
+  operation_id        = "route"
+  api_name            = azurerm_api_management_api.support.name
+  api_management_name = azurerm_api_management.gateway.name
+  resource_group_name = azurerm_resource_group.demo.name
+  display_name        = "Route a support ticket"
+  method              = "POST"
+  url_template        = "/route"
+  depends_on          = [azurerm_api_management_api_policy.routing, azurerm_role_assignment.invoke]
+}
+
+output "gateway" {
+  value = azurerm_api_management.gateway.gateway_url
+}
