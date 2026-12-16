@@ -31,6 +31,17 @@ uv run python -m gateway --gateway "$(terraform -chdir=infra output -raw gateway
 
 ## Acceptance and recovery
 
+Use an isolated test identity and a fresh rate window. Wait at least 60 seconds after the walkthrough and avoid concurrent traffic. The allowed test makes one inference and exercises rejection and throttling. Run again after signing in as a user with a delegated token but no Ticket.Router role, changing `ROUTER_ACCESS` to `denied`.
+
+```bash
+export ROUTER_ORIGIN="$(terraform -chdir=infra output -raw gateway)"
+export ROUTER_AUDIENCE="$TF_VAR_audience"
+export ROUTER_ACCESS=allowed
+uv run --locked python -m pytest -q acceptance
+```
+
+The offline suite skips these checks without an origin. Review `authentication` and `authorization` against identity configuration, `throttled` against quota, and `timeout`, `transport` or `upstream` against service health. Keep `refused`, `invalid response` and `unexpected label` in human review. A `request rejected` result calls for checking the request contract.
+
 1. Verify that a request without a token fails before inference. Repeat with a user lacking the app role. Check issuer, audience, consent and assignment if an authorized call fails.
 2. Run the three cases and inspect route, reason and token usage. Confirm managed identity access after RBAC propagation. Check [gateway authentication](https://learn.microsoft.com/azure/api-management/api-management-authenticate-authorize-azure-openai) for backend failures.
 3. Test oversized input and throttling with synthetic requests. A 429 means defer work to the review queue. Avoid retry storms. Check model quota and gateway counters separately.

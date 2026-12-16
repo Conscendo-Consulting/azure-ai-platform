@@ -8,6 +8,11 @@ A support team wants to route delivery and invoice questions without giving ever
 
 This is a single-workload platform example. The local run uses deterministic fixtures. The optional Azure path invokes a real model.
 
+![Separate routing decisions from model content](docs/architecture.svg)
+
+<details>
+<summary>Follow the workflow step by step</summary>
+
 ```mermaid
 flowchart TD
     A[Support application] -->|Delegated bearer token and text| B[API Management]
@@ -19,6 +24,8 @@ flowchart TD
     F -->|Unknown or incomplete| G
     F -->|Allowed label| H[Billing or shipping]
 ```
+
+</details>
 
 ## Run locally
 
@@ -46,5 +53,9 @@ Expect shipping, billing and review in that order. Counts in fixture mode are in
 **02 · Keep decisions in code.** [Routing](gateway/routing.py) accepts a callable. The [HTTP adapter](gateway/client.py) handles credentials, timeouts and malformed responses. Unexpected or truncated output goes to review. A plausible but wrong allowed label is still possible. Never let this classifier grant refunds or perform privileged actions.
 
 **03 · Bound costs and ambiguity.** One model call per request. After a timeout the upstream may already have billed the call. Surface unknown usage and keep the ticket available for review. No automatic retries or second model are hidden in the sample.
+
+## Further reading
+
+[Decision record](docs/decision-001.md) · [Threat model](docs/threat-model.md) · [Release notes](CHANGELOG.md) · [MIT and asset terms](NOTICE.md)
 
 [Deploy, operate and tear down](docs/operations.md) · [Engineering guide](AGENTS.md) · [conscendo](https://conscendoconsulting.com/)

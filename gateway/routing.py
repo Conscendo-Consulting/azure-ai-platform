@@ -13,14 +13,37 @@ class Completion:
 
 
 @dataclass(frozen=True)
+class Usage:
+    prompt_tokens: int
+    completion_tokens: int
+
+
+@dataclass(frozen=True)
 class Decision:
     queue: Queue
     reason: str
-    usage: Completion | None = None
+    usage: Usage | None = None
 
 
 class Unavailable(Exception):
-    """No trustworthy result. Leave the ticket with a human."""
+    """A bounded failure category safe for operational reporting."""
+
+    def __init__(
+        self,
+        reason: Literal[
+            "authentication",
+            "authorization",
+            "throttled",
+            "upstream",
+            "timeout",
+            "transport",
+            "invalid response",
+            "refused",
+            "request rejected",
+        ],
+    ):
+        super().__init__(reason)
+        self.reason = reason
 
 
 def route(ticket: str, complete: Callable[[str], Completion]) -> Decision:
@@ -28,14 +51,15 @@ def route(ticket: str, complete: Callable[[str], Completion]) -> Decision:
         raise ValueError("Expected 1 to 4096 bytes of nonblank ticket text")
     try:
         result = complete(ticket)
-    except Unavailable:
-        return Decision("review", "gateway unavailable")
+    except Unavailable as failure:
+        return Decision("review", failure.reason)
+    usage = Usage(result.prompt_tokens, result.completion_tokens)
     match result.label.strip():
         case "billing":
-            return Decision("billing", "accepted", result)
+            return Decision("billing", "accepted", usage)
         case "shipping":
-            return Decision("shipping", "accepted", result)
+            return Decision("shipping", "accepted", usage)
         case "review":
-            return Decision("review", "ambiguous", result)
+            return Decision("review", "ambiguous", usage)
         case _:
-            return Decision("review", "unexpected label", result)
+            return Decision("review", "unexpected label", usage)

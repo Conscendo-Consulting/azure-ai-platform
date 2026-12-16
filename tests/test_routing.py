@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from gateway.client import classify
-from gateway.routing import Completion, route
+from gateway.routing import Completion, Usage, route
 
 
 @pytest.mark.parametrize("text", ["", "  ", "x" * 4097, "é" * 2049])
@@ -40,7 +40,12 @@ def response(label="billing", finish="stop", tokens=17):
     return httpx.Response(
         200,
         json={
-            "choices": [{"finish_reason": finish, "message": {"content": label}}],
+            "choices": [
+                {
+                    "finish_reason": finish,
+                    "message": {"role": "assistant", "content": label},
+                }
+            ],
             "usage": {"prompt_tokens": tokens, "completion_tokens": 2},
         },
     )
@@ -54,7 +59,7 @@ def test_sends_only_ticket_and_caller_token():
         assert "api-key" not in request.headers
         return response()
 
-    assert via_gateway(handle).usage == Completion("billing", 17, 2)
+    assert via_gateway(handle).usage == Usage(17, 2)
 
 
 @pytest.mark.parametrize(
@@ -83,5 +88,35 @@ def test_timeout_is_not_blindly_retried():
         calls.append(request)
         raise httpx.ReadTimeout("timeout")
 
-    assert via_gateway(timeout).queue == "review"
+    assert via_gateway(timeout).reason == "timeout"
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "fields", [{"refusal": "declined"}, {"role": "user"}, {"tool_calls": [{}]}]
+)
+def test_contradictory_completion_cannot_route(fields):
+    data = response().json()
+    data["choices"][0]["message"].update(fields)
+    assert via_gateway(lambda _: httpx.Response(200, json=data)).queue == "review"
+
+
+def test_unexpected_output_never_enters_decision():
+    decision = via_gateway(lambda _: response("synthetic echo"))
+    assert decision.queue == "review"
+    assert "synthetic echo" not in repr(decision)
+
+
+@pytest.mark.parametrize(
+    "status,reason",
+    [
+        (401, "authentication"),
+        (403, "authorization"),
+        (429, "throttled"),
+        (503, "upstream"),
+    ],
+)
+def test_operational_reason_contains_no_response_body(status, reason):
+    decision = via_gateway(lambda _: httpx.Response(status, text="private detail"))
+    assert decision.reason == reason
+    assert "private detail" not in repr(decision)
