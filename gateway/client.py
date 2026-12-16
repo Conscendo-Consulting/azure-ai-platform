@@ -19,18 +19,44 @@ def classify(client: httpx.Client, token: Callable[[], str], ticket: str) -> Com
             content=ticket.encode("utf-8"),
         )
         response.raise_for_status()
+    except AzureError:
+        raise Unavailable("authentication") from None
+    except httpx.TimeoutException:
+        raise Unavailable("timeout") from None
+    except httpx.HTTPStatusError as error:
+        match error.response.status_code:
+            case 401:
+                raise Unavailable("authentication") from None
+            case 403:
+                raise Unavailable("authorization") from None
+            case 429:
+                raise Unavailable("throttled") from None
+            case status if status >= 500:
+                raise Unavailable("upstream") from None
+            case _:
+                raise Unavailable("request rejected") from None
+    except httpx.HTTPError:
+        raise Unavailable("transport") from None
+
+    try:
         data = response.json()
         (choice,) = data["choices"]
-        label = choice["message"]["content"]
+        message = choice["message"]
+        if message.get("refusal") is not None:
+            raise Unavailable("refused")
+        label = message["content"]
         usage = data["usage"]
         counts = (usage["prompt_tokens"], usage["completion_tokens"])
         if (
             choice["finish_reason"] != "stop"
+            or message.get("role") != "assistant"
+            or message.get("tool_calls")
+            or message.get("function_call")
             or not isinstance(label, str)
             or any(type(value) is not int or value < 0 for value in counts)
         ):
-            raise Unavailable
+            raise Unavailable("invalid response")
         return Completion(label, *counts)
-    except (AzureError, httpx.HTTPError, ValueError, KeyError, TypeError, IndexError):
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         # Avoid copying upstream responses or prompts into exceptions and logs.
-        raise Unavailable from None
+        raise Unavailable("invalid response") from None

@@ -12,8 +12,20 @@
     </validate-jwt>
     <rate-limit-by-key calls="10" renewal-period="60"
       counter-key='@(((Jwt)context.Variables["caller"]).Subject)' />
+    <choose>
+      <when condition='@(!Regex.IsMatch(context.Request.Headers.GetValueOrDefault("Content-Type", ""), @"(?i)^text/plain( *; *charset=utf-8)? *$"))'>
+        <return-response><set-status code="415" reason="Expected UTF-8 plain text" /></return-response>
+      </when>
+      <when condition='@(context.Request.Body == null)'>
+        <return-response><set-status code="400" reason="Missing ticket" /></return-response>
+      </when>
+    </choose>
     <validate-content unspecified-content-type-action="ignore" max-size="4096" size-exceeded-action="prevent" errors-variable-name="inputErrors" />
-    <set-variable name="ticket" value='@(context.Request.Body.As&lt;string&gt;())' />
+    <set-variable name="ticket" value='@{
+        var bytes = context.Request.Body.As&lt;byte[]&gt;();
+        var text = System.Text.Encoding.UTF8.GetString(bytes);
+        return System.Text.Encoding.UTF8.GetBytes(text).SequenceEqual(bytes) ? text : "";
+    }' />
     <choose>
       <when condition='@(String.IsNullOrWhiteSpace((string)context.Variables["ticket"]))'>
         <return-response><set-status code="400" reason="Missing ticket" /></return-response>
