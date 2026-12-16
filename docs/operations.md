@@ -47,6 +47,12 @@ The offline suite skips these checks without an origin. Review `authentication` 
 3. Test oversized input and throttling with synthetic requests. A 429 means defer work to the review queue. Avoid retry storms. Check model quota and gateway counters separately.
 4. On a routing regression pause automatic assignment, revert the policy or deployment via a reviewed plan, rerun the cases and reconcile prior decisions. Never treat a Terraform validation result as proof that Azure executed the policy.
 
+## Upgrade and recovery
+
+Only HTTP 200 can produce an automatic route. An accepted or partial response (202 or 206) produces `invalid response` with unknown usage. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
+
+The adapter accepts missing or null invocation fields and an empty tool list. Other values require review, including malformed values such as an empty function object.
+
 ## What changes in production?
 
 | Azure Well-Architected pillar | Operational design |
