@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Require HTTP 200 before routing a model response.
+- Route malformed tool and function metadata to review even when the label looks valid.
+
 ## 0.2.0
 
 - Require a complete assistant response and send refusals, tool requests and malformed responses to review.

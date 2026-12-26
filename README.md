@@ -1,4 +1,4 @@
-![conscendo](docs/conscendo.svg)
+![conscendo](docs/conscendo.png)
 
 # A governed model gateway for support tickets
 

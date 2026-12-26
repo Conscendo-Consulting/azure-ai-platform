@@ -120,3 +120,21 @@ def test_operational_reason_contains_no_response_body(status, reason):
     decision = via_gateway(lambda _: httpx.Response(status, text="private detail"))
     assert decision.reason == reason
     assert "private detail" not in repr(decision)
+
+
+@pytest.mark.parametrize("status", [201, 202, 206])
+def test_only_a_final_http_200_can_route(status):
+    decision = via_gateway(lambda _: httpx.Response(status, json=response().json()))
+    assert decision.queue == "review"
+    assert decision.reason == "invalid response"
+    assert decision.usage is None
+
+
+@pytest.mark.parametrize("field", ["function_call", "tool_calls"])
+@pytest.mark.parametrize("value", [False, {}, "", 0])
+def test_malformed_invocation_metadata_cannot_route(field, value):
+    data = response().json()
+    data["choices"][0]["message"][field] = value
+    decision = via_gateway(lambda _: httpx.Response(200, json=data))
+    assert decision.queue == "review"
+    assert decision.usage is None

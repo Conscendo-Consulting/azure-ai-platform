@@ -19,6 +19,8 @@ def classify(client: httpx.Client, token: Callable[[], str], ticket: str) -> Com
             content=ticket.encode("utf-8"),
         )
         response.raise_for_status()
+        if response.status_code != 200:
+            raise Unavailable("invalid response")
     except AzureError:
         raise Unavailable("authentication") from None
     except httpx.TimeoutException:
@@ -50,8 +52,8 @@ def classify(client: httpx.Client, token: Callable[[], str], ticket: str) -> Com
         if (
             choice["finish_reason"] != "stop"
             or message.get("role") != "assistant"
-            or message.get("tool_calls")
-            or message.get("function_call")
+            or message.get("tool_calls") not in (None, [])
+            or message.get("function_call") is not None
             or not isinstance(label, str)
             or any(type(value) is not int or value < 0 for value in counts)
         ):
