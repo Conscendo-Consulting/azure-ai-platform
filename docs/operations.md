@@ -61,9 +61,46 @@ The offline suite skips these checks without an origin. Review `authentication` 
 
 The deployment does not upgrade its model version and stops serving when that version is retired. Track the retirement date, then change `TF_VAR_model`, run the cases and apply a reviewed plan before it.
 
-Only HTTP 200 can produce an automatic route. An accepted or partial response (202 or 206) produces `invalid response` with unknown usage. A rejected HTTP 200 response keeps any valid token counts. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
+Only HTTP 200 can produce an automatic route. Caller authentication and grant failures remain 401 and 403. The outbound policy maps backend 401, 403 and statuses 201 through 399 to 502. Other backend errors retain their HTTP status with a sanitized body, including 400 for a blocked prompt and 429 for throttling. A 502 appears as `upstream` with unknown usage. A rejected HTTP 200 response keeps any valid token counts. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
 
-The adapter accepts missing or null invocation fields and an empty tool list. Other values require review, including malformed values such as an empty function object.
+The gateway accepts missing or null invocation fields and an empty tool list. Other values require review, including malformed values such as an empty function object. Deploy the gateway and client together, because the reply is no longer a chat completion.
+
+## Trace a decision
+
+Each decision that reached the gateway has a `request_id`, printed by the command. Application Insights keeps the response header, so find the request with:
+
+```kusto
+requests
+| where customDimensions["Response-x-request-id"] == "<request id>"
+| project timestamp, resultCode, duration
+```
+
+Token metrics arrive under the `support-router` namespace. To split them by dimension, turn on **Custom metrics (Preview)** with dimensions under the Application Insights resource's usage and estimated costs. Terraform does not set this. Logs are kept for 30 days and add ingestion cost.
+
+The token budget is `TF_VAR_tokens_per_minute`, shared by all callers. Keep it within the deployment quota. It counts usage after each response, so concurrent calls can briefly exceed it. A 429 shows as `throttled`.
+
+## Compare model versions
+
+Use an isolated sandbox. Capture the baseline before changing the model. Read the Terraform output again after applying the candidate plan so that each report describes its own deployment.
+
+```bash
+uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" \
+  --deployment "$(terraform -chdir=infra output -json evaluation_metadata)" \
+  --output baseline.json
+
+# Change TF_VAR_model, review and apply the plan, then run the candidate.
+uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" \
+  --deployment "$(terraform -chdir=infra output -json evaluation_metadata)" \
+  --baseline baseline.json --output candidate.json
+```
+
+Each live run submits 32 requests with pacing and may incur charges. A lower accuracy, a newly misrouted case, a different wrong destination for an existing error or an incomplete run causes a nonzero exit. Keep baseline and candidate paths distinct. A failed candidate report records the problems for diagnosis and is refused as a baseline. The command checks that the output path is writable before it makes any call, and prints the full report if writing still fails. Protect the baseline in versioned storage and promote a replacement only after review.
+
+To enforce absolute limits, add options such as `--min-accuracy 0.90 --max-wrong-routes 0`. These are examples. Set limits with the support team. Each option is independent and applies even without a baseline. Review category scores and review rate alongside accuracy.
+
+Use unique case IDs, nonblank categories and tickets, and expected queues of `billing`, `shipping` or `review`. Keep IDs and categories free of sensitive data. Reports store the UTC start time, mode, per-case decisions and reasons, token totals and observed model names. They omit ticket text. The optional Terraform metadata records the configured deployment, model version and a single digest of the policy template including its prompt. It describes the supplied configuration and cannot establish what Azure ran.
+
+Regenerate unversioned baselines. Comparisons require matching modes and the same ordered dataset, including ticket text, labels and categories. JSON key order and formatting can vary. Offline fixture runs only exercise the command. Treat the bundled cases as a smoke test and add reviewed, anonymized examples before a promotion decision.
 
 ## What changes in production?
 

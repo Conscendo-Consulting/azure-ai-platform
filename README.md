@@ -19,7 +19,7 @@ flowchart TD
     B --> C{Scope, role and limits}
     C -->|Allowed| D[Fixed prompt and model]
     D -->|Managed identity| E[Foundry deployment]
-    E --> F{Application validates response}
+    E --> F{Gateway validates response}
     C -->|Denied| G[Human review]
     F -->|Unknown or incomplete| G
     F -->|Allowed label| H[Billing or shipping]
@@ -37,6 +37,8 @@ uv run python -m gateway
 uv run python -m pytest -q
 ```
 
+Running the gateway policy tests also needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later. They are skipped without it.
+
 Expect shipping, billing and review in that order. Counts in fixture mode are invented for the walkthrough. These three cases exercise the contract. They cannot measure model quality.
 
 | Boundary | Contract |
@@ -44,15 +46,27 @@ Expect shipping, billing and review in that order. Counts in fixture mode are in
 | Caller | POST /support/route with text/plain, nonblank UTF-8 up to 4,096 bytes |
 | Gateway | Single tenant, delegated scope and app role, ten requests per subject per minute |
 | Model | Chat Completions, one pinned model version, temperature 0, 32 completion tokens |
-| Application | One complete choice, valid usage and an exact allowed label after trimming |
+| Gateway reply | Queue, reason, token usage and model name, plus an `x-request-id` header. Never model text |
+| Budget | 1,000 tokens per minute shared by all callers, adjustable |
+| Application | Accepts only that reply shape and its allowed queue and reason pairs |
 
 ## Architecture decisions
 
 **01 · Separate identities.** [Terraform](infra/main.tf) grants model invocation to the gateway identity. [The inbound policy](infra/policy.xml.tftpl) checks the caller, drops query parameters and API keys and constructs a fresh JSON request. The application never needs a Foundry secret.
 
-**02 · Keep decisions in code.** [Routing](gateway/routing.py) accepts a callable. The [HTTP adapter](gateway/client.py) handles credentials, timeouts and malformed responses. Unexpected or truncated output goes to review. A plausible but wrong allowed label is still possible. Never let this classifier grant refunds or perform privileged actions.
+**02 · Keep decisions in code.** [The outbound policy](infra/policy.xml.tftpl) turns model output into a closed decision, so no caller can receive an unexpected label. [Routing](gateway/routing.py) accepts a callable. The [HTTP adapter](gateway/client.py) handles credentials, timeouts and replies outside the contract. Unexpected or truncated output goes to review. A plausible but wrong allowed label is still possible. Never let this classifier grant refunds or perform privileged actions.
 
 **03 · Bound costs and ambiguity.** One model call per request. After a timeout the upstream may already have billed the call. Surface unknown usage and keep the ticket available for review. A completed call that goes to review keeps its token counts. No automatic retries or second model are hidden in the sample.
+
+**04 · Trace without content.** [Telemetry](infra/telemetry.tf) records request metadata and token metrics through the gateway identity. Ticket text, model output, query strings and client addresses are not recorded.
+
+## Measure routing before changing the model
+
+```bash
+uv run python -m gateway.evaluate
+```
+
+The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. See [comparing model versions](docs/operations.md#compare-model-versions).
 
 ## Further reading
 

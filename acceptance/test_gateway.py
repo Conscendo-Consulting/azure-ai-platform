@@ -99,13 +99,12 @@ def test_input_controls_and_rate_limit(signed):
     assert signed(b"x" * 4097).status_code in {400, 413}
     reply = signed(b"My parcel arrived late.")
     assert reply.status_code == 200
-    (choice,) = reply.json()["choices"]
-    if (
-        choice["finish_reason"] != "stop"
-        or choice["message"].get("refusal") is not None
-        or choice["message"]["content"].strip() != "shipping"
-    ):
+    body = reply.json()
+    if set(body) != {"queue", "reason", "usage", "model"}:
+        pytest.fail("Expected only the routing decision")
+    if (body["queue"], body["reason"]) != ("shipping", "accepted"):
         pytest.fail("Expected a complete shipping classification")
+    UUID(reply.headers["x-request-id"])
     # Rejected blank inputs consume quota without another inference.
     for _ in range(9):
         status = signed().status_code

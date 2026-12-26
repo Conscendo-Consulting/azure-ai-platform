@@ -16,7 +16,15 @@ Check the token twice. The first policy returns 401 for a bad token and the seco
 
 Pin the model version with no automatic upgrade. A new version can change routing, so it goes through the same review as code. Temperature 0 reduces variation between runs but does not guarantee the same answer.
 
+The gateway owns the label rules. It replaces every model response with a queue, a reason, token counts and a model name, so a second application cannot skip the checks. Backend error bodies are reduced to a code, and a failure of the gateway's own backend access returns 502. The client still rejects replies outside that contract.
+
+Telemetry carries a request ID, never content. A shared token budget sits beside the per-user request limit, because many users within their own limits can still exhaust the deployment.
+
+A comparison uses a fingerprint of the ordered cases and checks the run mode before making calls. Compare wrong destinations by case ID and queue so a move from one wrong queue to another remains visible. Record the configured deployment separately from observed model names. Protect reports against modification in the release process. The dataset digest checks comparability. It cannot authenticate the report.
+
 ## Tradeoffs
+
+Label rules in policy expressions are harder to test than Python. A harness compiles and runs them with stand-ins for the gateway context, which cannot show that API Management accepts the policy.
 
 A pinned deployment stops serving when Azure retires its version. Someone has to watch retirement dates and move in time.
 
