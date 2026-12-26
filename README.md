@@ -66,7 +66,7 @@ Expect shipping, billing and review in that order. Counts in fixture mode are in
 uv run python -m gateway.evaluate
 ```
 
-The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Against Azure it gives a report you can keep as the baseline for the next model version. See [comparing model versions](docs/operations.md#compare-model-versions).
+The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. See [comparing model versions](docs/operations.md#compare-model-versions).
 
 ## Further reading
 

@@ -61,7 +61,7 @@ The offline suite skips these checks without an origin. Review `authentication` 
 
 The deployment does not upgrade its model version and stops serving when that version is retired. Track the retirement date, then change `TF_VAR_model`, run the cases and apply a reviewed plan before it.
 
-Only HTTP 200 can produce an automatic route. The gateway turns an accepted or partial backend response (202 or 206) into 502, which shows as `upstream` with unknown usage. A rejected HTTP 200 response keeps any valid token counts. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
+Only HTTP 200 can produce an automatic route. Caller authentication and grant failures remain 401 and 403. The outbound policy maps backend 401, 403 and statuses 201 through 399 to 502. Other backend errors retain their HTTP status with a sanitized body, including 400 for a blocked prompt and 429 for throttling. A 502 appears as `upstream` with unknown usage. A rejected HTTP 200 response keeps any valid token counts. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
 
 The gateway accepts missing or null invocation fields and an empty tool list. Other values require review, including malformed values such as an empty function object. Deploy the gateway and client together, because the reply is no longer a chat completion.
 
@@ -81,13 +81,26 @@ The token budget is `TF_VAR_tokens_per_minute`, shared by all callers. Keep it w
 
 ## Compare model versions
 
+Use an isolated sandbox. Capture the baseline before changing the model. Read the Terraform output again after applying the candidate plan so that each report describes its own deployment.
+
 ```bash
-uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" --output baseline.json
-# Change TF_VAR_model, review the plan, apply, then:
-uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" --baseline baseline.json
+uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" \
+  --deployment "$(terraform -chdir=infra output -json evaluation_metadata)" \
+  --output baseline.json
+
+# Change TF_VAR_model, review and apply the plan, then run the candidate.
+uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" \
+  --deployment "$(terraform -chdir=infra output -json evaluation_metadata)" \
+  --baseline baseline.json --output candidate.json
 ```
 
-A run makes 32 billed calls and takes a few minutes, pacing itself under the request limit. It fails on lower accuracy, any new wrong automatic route or an incomplete run. Read `by_category` and `review_rate` too, since sending everything to review never routes wrongly and still helps nobody. Thirty-two cases are a smoke test. Add reviewed, anonymized cases that match your traffic before using the result to promote a model.
+Each live run submits 32 requests with pacing and may incur charges. A lower accuracy, a newly misrouted case, a different wrong destination for an existing error or an incomplete run causes a nonzero exit. Keep baseline and candidate paths distinct. A failed candidate report records the problems for diagnosis. Protect the baseline in versioned storage and promote a replacement only after review.
+
+To enforce absolute limits, add options such as `--min-accuracy 0.90 --max-wrong-routes 0`. These are examples. Set limits with the support team. Each option is independent and applies even without a baseline. Review category scores and review rate alongside accuracy.
+
+Use unique case IDs, nonblank categories and tickets, and expected queues of `billing`, `shipping` or `review`. Keep IDs and categories free of sensitive data. Reports store the UTC start time, mode, per-case decisions and reasons, token totals and observed model names. They omit ticket text. The optional Terraform metadata records the configured deployment, model version and a single digest of the policy template including its prompt. It describes the supplied configuration and cannot establish what Azure ran.
+
+Regenerate unversioned baselines. Comparisons require matching modes and the same ordered dataset, including ticket text, labels and categories. JSON key order and formatting can vary. Offline fixture runs only exercise the command. Treat the bundled cases as a smoke test and add reviewed, anonymized examples before a promotion decision.
 
 ## What changes in production?
 

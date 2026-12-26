@@ -20,6 +20,8 @@ The gateway owns the label rules. It replaces every model response with a queue,
 
 Telemetry carries a request ID, never content. A shared token budget sits beside the per-user request limit, because many users within their own limits can still exhaust the deployment.
 
+A comparison uses a fingerprint of the ordered cases and checks the run mode before making calls. Compare wrong destinations by case ID and queue so a move from one wrong queue to another remains visible. Record the configured deployment separately from observed model names. Protect reports against modification in the release process. The dataset digest checks comparability. It cannot authenticate the report.
+
 ## Tradeoffs
 
 Label rules in policy expressions are harder to test than Python. A harness compiles and runs them with stand-ins for the gateway context, which cannot show that API Management accepts the policy.

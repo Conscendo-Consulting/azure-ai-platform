@@ -1,4 +1,5 @@
 import json
+from contextlib import nullcontext
 
 import pytest
 
@@ -95,3 +96,160 @@ def test_command_writes_a_report_and_fails_on_regression(tmp_path, capsys):
     report.write_text(json.dumps(saved))
     with pytest.raises(SystemExit):
         main(["--baseline", str(report)])
+
+
+@pytest.mark.parametrize("alias", ["same", "symlink", "hardlink"])
+def test_baseline_cannot_be_overwritten(tmp_path, alias):
+    baseline = tmp_path / "baseline.json"
+    main(["--output", str(baseline)])
+    saved = json.loads(baseline.read_text())
+    saved["accuracy"] = 1.0
+    baseline.write_text(json.dumps(saved))
+    output = tmp_path / "candidate.json"
+    if alias == "same":
+        output = baseline
+    elif alias == "symlink":
+        output.symlink_to(baseline)
+    else:
+        output.hardlink_to(baseline)
+    with pytest.raises(SystemExit):
+        main(["--baseline", str(baseline), "--output", str(output)])
+    assert json.loads(baseline.read_text()) == saved
+
+
+@pytest.mark.parametrize(
+    "change", [{"ticket": "changed"}, {"category": "other"}, {"expected": "shipping"}]
+)
+def test_changed_case_under_same_id_is_not_comparable(change):
+    items = cases("billing")
+    old = score(items, answers("billing"))
+    new = score([{**items[0], **change}], answers(change.get("expected", "billing")))
+    assert compare(old, new)
+
+
+def test_switching_wrong_automatic_destinations_is_a_regression():
+    items = cases("review")
+    assert compare(score(items, answers("billing")), score(items, answers("shipping")))
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        [],
+        cases("billing") * 2,
+        cases("bogus"),
+        [{}],
+        cases("billing")
+        + [{"id": "x", "ticket": " ", "category": "clear", "expected": "review"}],
+    ],
+)
+def test_invalid_cases_fail_before_inference(invalid):
+    with pytest.raises(ValueError):
+        score(invalid, lambda _: pytest.fail("Called the model"))
+
+
+def test_reports_are_versioned_and_distinguish_fixtures():
+    items = cases("billing")
+    live = score(items, answers("billing"), mode="gateway")
+    simulated = score(items, answers("billing"), mode="fixture")
+    assert compare(live, simulated)
+    assert compare({}, live)
+    assert live["schema_version"] and live["started_at"]
+    assert live["results"]["c0"] == {
+        "expected": "billing",
+        "actual": "billing",
+        "reason": "accepted",
+    }
+    assert "t0" not in json.dumps(live)
+
+
+@pytest.mark.parametrize(
+    "option,value", [("--min-accuracy", "0.9"), ("--max-wrong-routes", "0")]
+)
+def test_absolute_limits_apply_even_without_baseline(option, value):
+    with pytest.raises(SystemExit) as error:
+        main([option, value])
+    assert "accuracy" in str(error.value) or "wrong route" in str(error.value)
+
+
+def test_fixture_baseline_rejected_before_gateway_call(tmp_path, monkeypatch):
+    path = tmp_path / "fixture.json"
+    main(["--output", str(path)])
+    monkeypatch.setattr(
+        "gateway.evaluate.AzureCliCredential", lambda: pytest.fail("Started Azure run")
+    )
+    with pytest.raises(SystemExit):
+        main(
+            [
+                "--baseline",
+                str(path),
+                "--gateway",
+                "https://demo.azure-api.net",
+                "--audience",
+                "00000000-0000-0000-0000-000000000001",
+            ]
+        )
+
+
+def test_gateway_report_records_only_configured_deployment_fields(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "live.json"
+    metadata = {
+        "name": "ticket-router",
+        "model": "example",
+        "version": "1",
+        "policy_prompt_sha256": "b" * 64,
+    }
+    monkeypatch.setattr("gateway.evaluate.httpx.Client", lambda **_: nullcontext())
+    monkeypatch.setattr("gateway.evaluate.AzureCliCredential", lambda: None)
+    monkeypatch.setattr(
+        "gateway.evaluate.classify",
+        lambda *_: Completion("review", 8, 1, model="example-1"),
+    )
+    main(
+        [
+            "--gateway",
+            "https://demo.azure-api.net",
+            "--audience",
+            "00000000-0000-0000-0000-000000000001",
+            "--delay",
+            "0",
+            "--output",
+            str(path),
+            "--deployment",
+            json.dumps({**metadata, "ignored": "extra"}),
+        ]
+    )
+    saved = json.loads(path.read_text())
+    assert saved["deployment"] == metadata
+    assert saved["models"] == ["example-1"]
+    assert saved["mode"] == "gateway"
+
+
+def test_cli_rejects_genuine_accuracy_regression(tmp_path):
+    path = tmp_path / "baseline.json"
+    items = load(CASES)
+    baseline = score(items, answers(*(item["expected"] for item in items)))
+    path.write_text(json.dumps(baseline))
+    candidate = tmp_path / "candidate.json"
+    with pytest.raises(SystemExit, match="Lower accuracy"):
+        main(["--baseline", str(path), "--output", str(candidate)])
+    assert json.loads(path.read_text()) == baseline
+    assert json.loads(candidate.read_text())["accuracy"] < 1.0
+
+
+def test_reject_invalid_limits_and_case_overwrite(tmp_path):
+    for option, value in [
+        ("--min-accuracy", "nan"),
+        ("--min-accuracy", "1.01"),
+        ("--max-wrong-routes", "-1"),
+    ]:
+        with pytest.raises(SystemExit):
+            main([option, value])
+    path = tmp_path / "input.jsonl"
+    original = CASES.read_bytes()
+    path.write_bytes(original)
+    with pytest.raises(SystemExit):
+        main(["--cases", str(path), "--output", str(path)])
+    assert path.read_bytes() == original

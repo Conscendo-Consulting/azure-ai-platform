@@ -123,3 +123,13 @@ resource "azurerm_api_management_api_operation" "route" {
 output "gateway" {
   value = azurerm_api_management.gateway.gateway_url
 }
+
+output "evaluation_metadata" {
+  description = "Configured deployment and revision of the policy template containing the system prompt."
+  value = {
+    name                 = azurerm_cognitive_deployment.classifier.name
+    model                = var.model.name
+    version              = var.model.version
+    policy_prompt_sha256 = filesha256("${path.module}/policy.xml.tftpl")
+  }
+}

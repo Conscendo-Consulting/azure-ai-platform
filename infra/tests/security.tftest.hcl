@@ -94,3 +94,17 @@ run "reject_token_budget" {
   variables { tokens_per_minute = 0 }
   expect_failures = [var.tokens_per_minute]
 }
+
+run "evaluation_identifies_model_and_policy" {
+  command = plan
+
+  assert {
+    condition = (
+      output.evaluation_metadata.name == "ticket-router" &&
+      output.evaluation_metadata.model == var.model.name &&
+      output.evaluation_metadata.version == var.model.version &&
+      output.evaluation_metadata.policy_prompt_sha256 == filesha256("${path.module}/policy.xml.tftpl")
+    )
+    error_message = "Evaluation metadata must identify the configured deployment, model and policy template."
+  }
+}
