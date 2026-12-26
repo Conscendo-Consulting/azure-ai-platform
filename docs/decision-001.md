@@ -10,6 +10,8 @@ The gateway accepts plain UTF-8 text and constructs a bounded request for one de
 
 Only token counts cross into the usage record. Failure categories are fixed by the adapter. Neither rejected labels nor HTTP error bodies belong in the decision.
 
+Check HTTP 200 before interpreting the completion. A plausible label in a partial response cannot establish a finished inference. Check optional invocation fields explicitly so malformed values cannot be mistaken for absent metadata.
+
 ## Tradeoffs
 
 Returning a raw model response to every downstream consumer would duplicate validation. Automatic retries could create extra billable requests after timeouts. The sample returns a decision and leaves scheduling and persistence to the calling workflow.
