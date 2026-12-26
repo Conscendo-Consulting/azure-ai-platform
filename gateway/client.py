@@ -66,11 +66,11 @@ def classify(client: httpx.Client, token: Callable[[], str], ticket: str) -> Com
         data = response.json()
         usage = _usage(data)
         (choice,) = data["choices"]
+        if choice.get("finish_reason") == "content_filter":
+            raise Unavailable("filtered", usage)
         message = choice["message"]
         if message.get("refusal") is not None:
             raise Unavailable("refused", usage)
-        if choice["finish_reason"] == "content_filter":
-            raise Unavailable("filtered", usage)
         label = message["content"]
         if (
             usage is None

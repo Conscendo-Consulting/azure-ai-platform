@@ -69,3 +69,11 @@ def test_a_valid_token_without_the_grant_is_forbidden_not_unauthenticated():
 def test_classification_is_not_sampled():
     body = ElementTree.parse(POLICY).findtext("inbound/set-body")
     assert 'new JProperty("temperature", 0)' in body
+
+
+def test_grant_denial_precedes_input_validation_and_has_a_distinct_message():
+    inbound = ElementTree.parse(POLICY).find("inbound")
+    _, grant = inbound.findall("validate-jwt")
+    assert grant.get("failed-validation-error-message") == "Missing grant"
+    assert list(inbound).index(grant) < list(inbound).index(inbound.find("choose"))
+    assert grant.find("required-claims/claim[@name='scp']").get("separator") == " "

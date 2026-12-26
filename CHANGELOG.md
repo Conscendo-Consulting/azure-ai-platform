@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require an explicit nonblank model version. Check missing role and missing scope separately in the Azure sandbox.
+- Preserve the filtered reason when a completion omits the message or includes refusal metadata.
 - **Client change**. A valid token without the role or scope now returns 403, reported as `authorization`. A missing or invalid token still returns 401.
 - **Client change**. A prompt or response blocked by the content filter now has the reason `filtered`.
 - Keep token usage on rejected HTTP 200 responses.

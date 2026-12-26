@@ -167,3 +167,17 @@ def test_billed_usage_is_kept_when_a_response_is_rejected(fields, finish, reason
 )
 def test_a_filtered_ticket_is_not_reported_as_a_broken_request(reply, reason):
     assert via_gateway(lambda _: reply).reason == reason
+
+
+@pytest.mark.parametrize(
+    "fields", [{}, {"message": None}, {"message": {"refusal": "blocked"}}]
+)
+def test_filter_finish_reason_takes_priority_over_message(fields):
+    data = response().json()
+    data["choices"] = [{"finish_reason": "content_filter", **fields}]
+    decision = via_gateway(lambda _: httpx.Response(200, json=data))
+    assert (decision.queue, decision.reason, decision.usage) == (
+        "review",
+        "filtered",
+        Usage(17, 2),
+    )

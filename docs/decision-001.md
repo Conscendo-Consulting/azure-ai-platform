@@ -10,7 +10,7 @@ The gateway accepts plain UTF-8 text and constructs a bounded request for one de
 
 Only token counts cross into the usage record, including for a completed call whose answer is rejected, since it was still billed. Failure categories are fixed by the adapter. Neither rejected labels nor HTTP error bodies belong in the decision.
 
-Check HTTP 200 before interpreting the completion. A plausible label in a partial response cannot establish a finished inference. Check optional invocation fields explicitly so malformed values cannot be mistaken for absent metadata.
+Check HTTP 200 before interpreting the completion. For a single choice, an explicit `content_filter` finish reason takes precedence over a missing message or refusal metadata. Keep the ticket in review and retain valid usage. A plausible label in a partial response cannot establish a finished inference. Check optional invocation fields explicitly so malformed values cannot be mistaken for absent metadata.
 
 Check the token twice. The first policy returns 401 for a bad token and the second returns 403 for a missing role or scope, so an operator can tell sign-in from a grant.
 
