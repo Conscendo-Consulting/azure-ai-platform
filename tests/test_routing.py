@@ -69,8 +69,6 @@ def test_sends_only_ticket_and_caller_token():
         httpx.Response(403),
         httpx.Response(503),
         httpx.Response(200, text="invalid"),
-        response(None),
-        response(finish="length"),
         response(tokens=-1),
         response(tokens=True),
     ],
@@ -137,4 +135,35 @@ def test_malformed_invocation_metadata_cannot_route(field, value):
     data["choices"][0]["message"][field] = value
     decision = via_gateway(lambda _: httpx.Response(200, json=data))
     assert decision.queue == "review"
-    assert decision.usage is None
+    assert decision.usage == Usage(17, 2)
+
+
+@pytest.mark.parametrize(
+    "fields,finish,reason",
+    [
+        ({"content": "ship"}, "length", "invalid response"),
+        ({"content": None, "refusal": "no"}, "stop", "refused"),
+        ({"content": None}, "content_filter", "filtered"),
+        ({"content": "shipping", "role": "user"}, "stop", "invalid response"),
+    ],
+)
+def test_billed_usage_is_kept_when_a_response_is_rejected(fields, finish, reason):
+    data = response(finish=finish).json()
+    data["choices"][0]["message"].update(fields)
+    decision = via_gateway(lambda _: httpx.Response(200, json=data))
+    assert (decision.queue, decision.reason) == ("review", reason)
+    assert decision.usage == Usage(17, 2)
+
+
+@pytest.mark.parametrize(
+    "reply,reason",
+    [
+        (httpx.Response(400, json={"error": {"code": "content_filter"}}), "filtered"),
+        (httpx.Response(400, json={"error": {"code": "other"}}), "request rejected"),
+        (httpx.Response(400, json={"error": "content_filter"}), "request rejected"),
+        (httpx.Response(400, json=["content_filter"]), "request rejected"),
+        (httpx.Response(400, text="content_filter"), "request rejected"),
+    ],
+)
+def test_a_filtered_ticket_is_not_reported_as_a_broken_request(reply, reason):
+    assert via_gateway(lambda _: reply).reason == reason

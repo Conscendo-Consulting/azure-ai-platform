@@ -37,7 +37,8 @@ def test_delegated_claims_and_request_limits_are_enforced_in_template():
         == "https://login.microsoftonline.com/${tenant}/v2.0"
     )
     claims = {
-        c.get("name"): c.findtext("value") for c in jwt.findall("required-claims/claim")
+        c.get("name"): c.findtext("value")
+        for c in inbound.findall("validate-jwt/required-claims/claim")
     }
     assert claims == {"roles": "Ticket.Router", "scp": "Tickets.Route"}
     limit = inbound.find("rate-limit-by-key")
@@ -48,3 +49,23 @@ def test_delegated_claims_and_request_limits_are_enforced_in_template():
         "400",
         "415",
     }
+
+
+def test_a_valid_token_without_the_grant_is_forbidden_not_unauthenticated():
+    inbound = ElementTree.parse(POLICY).find("inbound")
+    identity, grant = inbound.findall("validate-jwt")
+    assert identity.find("required-claims") is None
+    assert identity.get("failed-validation-httpcode") is None
+    assert grant.get("failed-validation-httpcode") == "403"
+    # The second check must trust the same tokens as the first.
+    for path in ("openid-config", "audiences/audience", "issuers/issuer"):
+        one, two = identity.find(path), grant.find(path)
+        assert (one.text, one.attrib) == (two.text, two.attrib)
+    tags = [item.tag for item in inbound]
+    last_check = len(tags) - 1 - tags[::-1].index("validate-jwt")
+    assert last_check < tags.index("rate-limit-by-key")
+
+
+def test_classification_is_not_sampled():
+    body = ElementTree.parse(POLICY).findtext("inbound/set-body")
+    assert 'new JProperty("temperature", 0)' in body

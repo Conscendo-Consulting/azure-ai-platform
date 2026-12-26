@@ -43,7 +43,7 @@ Expect shipping, billing and review in that order. Counts in fixture mode are in
 | --- | --- |
 | Caller | POST /support/route with text/plain, nonblank UTF-8 up to 4,096 bytes |
 | Gateway | Single tenant, delegated scope and app role, ten requests per subject per minute |
-| Model | Chat Completions, one fixed deployment, 32 completion tokens |
+| Model | Chat Completions, one pinned model version, temperature 0, 32 completion tokens |
 | Application | One complete choice, valid usage and an exact allowed label after trimming |
 
 ## Architecture decisions
@@ -52,7 +52,7 @@ Expect shipping, billing and review in that order. Counts in fixture mode are in
 
 **02 · Keep decisions in code.** [Routing](gateway/routing.py) accepts a callable. The [HTTP adapter](gateway/client.py) handles credentials, timeouts and malformed responses. Unexpected or truncated output goes to review. A plausible but wrong allowed label is still possible. Never let this classifier grant refunds or perform privileged actions.
 
-**03 · Bound costs and ambiguity.** One model call per request. After a timeout the upstream may already have billed the call. Surface unknown usage and keep the ticket available for review. No automatic retries or second model are hidden in the sample.
+**03 · Bound costs and ambiguity.** One model call per request. After a timeout the upstream may already have billed the call. Surface unknown usage and keep the ticket available for review. A completed call that goes to review keeps its token counts. No automatic retries or second model are hidden in the sample.
 
 ## Further reading
 

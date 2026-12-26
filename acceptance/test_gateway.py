@@ -48,7 +48,7 @@ def test_unsigned_request(gateway):
     reason="Use an identity without the required grant",
 )
 def test_missing_grant(signed):
-    assert signed(b"test").status_code == 401
+    assert signed(b"test").status_code == 403
 
 
 @pytest.mark.skipif(

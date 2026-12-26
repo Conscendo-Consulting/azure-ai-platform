@@ -5,7 +5,26 @@ from collections.abc import Callable
 import httpx
 from azure.core.exceptions import AzureError
 
-from .routing import Completion, Unavailable
+from .routing import Completion, Unavailable, Usage
+
+
+def _filtered(response: httpx.Response) -> bool:
+    """Azure OpenAI rejects a blocked prompt with HTTP 400 and this error code."""
+    try:
+        return response.json()["error"]["code"] == "content_filter"
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+def _usage(data: object) -> Usage | None:
+    try:
+        usage = data["usage"]
+        counts = (usage["prompt_tokens"], usage["completion_tokens"])
+    except (KeyError, TypeError):
+        return None
+    if any(type(value) is not int or value < 0 for value in counts):
+        return None
+    return Usage(*counts)
 
 
 def classify(client: httpx.Client, token: Callable[[], str], ticket: str) -> Completion:
@@ -33,6 +52,8 @@ def classify(client: httpx.Client, token: Callable[[], str], ticket: str) -> Com
                 raise Unavailable("authorization") from None
             case 429:
                 raise Unavailable("throttled") from None
+            case 400 if _filtered(error.response):
+                raise Unavailable("filtered") from None
             case status if status >= 500:
                 raise Unavailable("upstream") from None
             case _:
@@ -40,25 +61,27 @@ def classify(client: httpx.Client, token: Callable[[], str], ticket: str) -> Com
     except httpx.HTTPError:
         raise Unavailable("transport") from None
 
+    usage = None
     try:
         data = response.json()
+        usage = _usage(data)
         (choice,) = data["choices"]
         message = choice["message"]
         if message.get("refusal") is not None:
-            raise Unavailable("refused")
+            raise Unavailable("refused", usage)
+        if choice["finish_reason"] == "content_filter":
+            raise Unavailable("filtered", usage)
         label = message["content"]
-        usage = data["usage"]
-        counts = (usage["prompt_tokens"], usage["completion_tokens"])
         if (
-            choice["finish_reason"] != "stop"
+            usage is None
+            or choice["finish_reason"] != "stop"
             or message.get("role") != "assistant"
             or message.get("tool_calls") not in (None, [])
             or message.get("function_call") is not None
             or not isinstance(label, str)
-            or any(type(value) is not int or value < 0 for value in counts)
         ):
-            raise Unavailable("invalid response")
-        return Completion(label, *counts)
+            raise Unavailable("invalid response", usage)
+        return Completion(label, usage.prompt_tokens, usage.completion_tokens)
     except (ValueError, KeyError, TypeError, IndexError, AttributeError):
         # Avoid copying upstream responses or prompts into exceptions and logs.
-        raise Unavailable("invalid response") from None
+        raise Unavailable("invalid response", usage) from None

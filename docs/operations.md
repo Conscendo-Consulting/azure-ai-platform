@@ -40,7 +40,7 @@ export ROUTER_ACCESS=allowed
 uv run --locked python -m pytest -q acceptance
 ```
 
-The offline suite skips these checks without an origin. Review `authentication` and `authorization` against identity configuration, `throttled` against quota, and `timeout`, `transport` or `upstream` against service health. Keep `refused`, `invalid response` and `unexpected label` in human review. A `request rejected` result calls for checking the request contract.
+The offline suite skips these checks without an origin. Review `authentication` (401) against sign-in, audience and issuer, and `authorization` (403) against the role and scope. Keep `filtered` in human review and check the content filter configuration if it recurs. Review `throttled` against quota, and `timeout`, `transport` or `upstream` against service health. Keep `refused`, `invalid response` and `unexpected label` in human review. A `request rejected` result calls for checking the request contract.
 
 1. Verify that a request without a token fails before inference. Repeat with a user lacking the app role. Check issuer, audience, consent and assignment if an authorized call fails.
 2. Run the three cases and inspect route, reason and token usage. Confirm managed identity access after RBAC propagation. Check [gateway authentication](https://learn.microsoft.com/azure/api-management/api-management-authenticate-authorize-azure-openai) for backend failures.
@@ -49,7 +49,9 @@ The offline suite skips these checks without an origin. Review `authentication` 
 
 ## Upgrade and recovery
 
-Only HTTP 200 can produce an automatic route. An accepted or partial response (202 or 206) produces `invalid response` with unknown usage. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
+The deployment does not upgrade its model version and stops serving when that version is retired. Track the retirement date, then change `TF_VAR_model`, run the cases and apply a reviewed plan before it.
+
+Only HTTP 200 can produce an automatic route. An accepted or partial response (202 or 206) produces `invalid response` with unknown usage. A rejected HTTP 200 response keeps any valid token counts. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
 
 The adapter accepts missing or null invocation fields and an empty tool list. Other values require review, including malformed values such as an empty function object.
 

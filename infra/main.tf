@@ -37,6 +37,8 @@ resource "azurerm_cognitive_account" "foundry" {
 resource "azurerm_cognitive_deployment" "classifier" {
   name                 = "ticket-router"
   cognitive_account_id = azurerm_cognitive_account.foundry.id
+  # A new model version is a routing change. Apply it through a reviewed plan.
+  version_upgrade_option = "NoAutoUpgrade"
   model {
     format  = "OpenAI"
     name    = var.model.name

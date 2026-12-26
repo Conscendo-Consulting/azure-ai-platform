@@ -41,3 +41,12 @@ run "reject_audience" {
   variables { audience = "api://tickets" }
   expect_failures = [var.audience]
 }
+
+run "model_version_changes_need_review" {
+  command = plan
+
+  assert {
+    condition     = azurerm_cognitive_deployment.classifier.version_upgrade_option == "NoAutoUpgrade"
+    error_message = "The deployed model version must not change without a reviewed plan."
+  }
+}
