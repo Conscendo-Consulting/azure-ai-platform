@@ -10,6 +10,8 @@ from azure.identity import AzureCliCredential
 from .client import classify
 from .routing import Completion, route
 
+ORIGIN = r"https://[a-z0-9-]+\.azure-api\.net"
+
 CASES = [
     ("My parcel arrived a week late.", "shipping"),
     ("The invoice lists the same charge twice.", "billing"),
@@ -33,9 +35,7 @@ def main() -> None:
     args = parser.parse_args()
     if bool(args.gateway) != bool(args.audience):
         parser.error("Provide both --gateway and --audience for Azure")
-    if args.gateway is not None and not re.fullmatch(
-        r"https://[a-z0-9-]+\.azure-api\.net", args.gateway
-    ):
+    if args.gateway is not None and not re.fullmatch(ORIGIN, args.gateway):
         parser.error("Expected a public Azure API Management origin")
 
     if not args.gateway:
@@ -59,7 +59,8 @@ def evaluate(complete: Callable[[str], Completion]) -> None:
         result = route(ticket, complete)
         usage = result.usage
         tokens = usage.prompt_tokens + usage.completion_tokens if usage else "unknown"
-        print(f"{number}: {result.queue} ({result.reason}), tokens={tokens}")
+        trace = f", request={result.request_id}" if result.request_id else ""
+        print(f"{number}: {result.queue} ({result.reason}), tokens={tokens}{trace}")
         failed |= result.queue != expected or result.reason not in {
             "accepted",
             "ambiguous",

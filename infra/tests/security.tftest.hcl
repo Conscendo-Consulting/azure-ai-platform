@@ -68,3 +68,29 @@ run "reject_blank_model_version" {
   variables { model = { name = "example", version = "  ", capacity = 1 } }
   expect_failures = [var.model]
 }
+
+run "telemetry_records_no_content" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      azurerm_api_management_api_diagnostic.routing.frontend_request[0].body_bytes == 0,
+      azurerm_api_management_api_diagnostic.routing.frontend_response[0].body_bytes == 0,
+      azurerm_api_management_api_diagnostic.routing.backend_request[0].body_bytes == 0,
+      azurerm_api_management_api_diagnostic.routing.backend_response[0].body_bytes == 0,
+      azurerm_api_management_api_diagnostic.routing.log_client_ip == false,
+    ])
+    error_message = "Telemetry must not record ticket text, model output or client addresses."
+  }
+
+  assert {
+    condition     = azurerm_application_insights.telemetry.local_authentication_enabled == false
+    error_message = "Telemetry ingestion must use the gateway identity, not a key."
+  }
+}
+
+run "reject_token_budget" {
+  command = plan
+  variables { tokens_per_minute = 0 }
+  expect_failures = [var.tokens_per_minute]
+}

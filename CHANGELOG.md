@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Client change**. The gateway returns a routing decision instead of a chat completion. Deploy the gateway and client together. Backend failures, including its own access errors, return 502.
+- Enforce the allowed labels in the gateway policy and test that code by compiling it.
+- Add a request ID to every gateway reply, Application Insights telemetry without content and token metrics.
+- Add a token budget shared by all callers.
+- Add a labeled synthetic ticket set and `python -m gateway.evaluate` to compare model versions.
 - Require an explicit nonblank model version. Check missing role and missing scope separately in the Azure sandbox.
 - Preserve the filtered reason when a completion omits the message or includes refusal metadata.
 - **Client change**. A valid token without the role or scope now returns 403, reported as `authorization`. A missing or invalid token still returns 401.

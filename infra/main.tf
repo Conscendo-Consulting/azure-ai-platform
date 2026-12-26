@@ -12,6 +12,16 @@ variable "audience" {
   }
 }
 
+variable "tokens_per_minute" {
+  description = "Token budget shared by all callers. Match it to the deployment quota."
+  type        = number
+  default     = 1000
+  validation {
+    condition     = var.tokens_per_minute >= 100 && floor(var.tokens_per_minute) == var.tokens_per_minute
+    error_message = "Use a whole number of at least 100 tokens."
+  }
+}
+
 variable "model" {
   description = "A pinned OpenAI chat model supporting temperature 0 and max_completion_tokens."
   type = object({
@@ -93,7 +103,10 @@ resource "azurerm_api_management_api_policy" "routing" {
     audience   = var.audience
     host       = azurerm_cognitive_account.foundry.custom_subdomain_name
     deployment = azurerm_cognitive_deployment.classifier.name
+
+    tokens_per_minute = var.tokens_per_minute
   })
+  depends_on = [azurerm_api_management_api_diagnostic.routing]
 }
 
 resource "azurerm_api_management_api_operation" "route" {

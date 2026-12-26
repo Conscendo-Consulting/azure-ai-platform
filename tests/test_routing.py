@@ -36,19 +36,18 @@ def via_gateway(handler):
         return route("synthetic", partial(classify, client, lambda: "fixture"))
 
 
-def response(label="billing", finish="stop", tokens=17):
-    return httpx.Response(
-        200,
-        json={
-            "choices": [
-                {
-                    "finish_reason": finish,
-                    "message": {"role": "assistant", "content": label},
-                }
-            ],
-            "usage": {"prompt_tokens": tokens, "completion_tokens": 2},
-        },
-    )
+REQUEST_ID = "3f2b8c1e-9a4d-4b6f-8e2a-1c5d7f9b0a13"
+
+
+def response(queue="billing", reason="accepted", tokens=17, **fields):
+    body = {
+        "queue": queue,
+        "reason": reason,
+        "usage": {"prompt_tokens": tokens, "completion_tokens": 2},
+        "model": "gpt-example-2024-01-01",
+        **fields,
+    }
+    return httpx.Response(200, json=body, headers={"x-request-id": REQUEST_ID})
 
 
 def test_sends_only_ticket_and_caller_token():
@@ -59,24 +58,62 @@ def test_sends_only_ticket_and_caller_token():
         assert "api-key" not in request.headers
         return response()
 
-    assert via_gateway(handle).usage == Usage(17, 2)
+    decision = via_gateway(handle)
+    assert (decision.queue, decision.usage) == ("billing", Usage(17, 2))
+    assert decision.request_id == REQUEST_ID
+    assert decision.model == "gpt-example-2024-01-01"
+
+
+@pytest.mark.parametrize(
+    "queue,reason",
+    [
+        ("shipping", "accepted"),
+        ("review", "ambiguous"),
+        ("review", "unexpected label"),
+        ("review", "refused"),
+        ("review", "filtered"),
+        ("review", "invalid response"),
+    ],
+)
+def test_gateway_decision_is_preserved_with_its_usage(queue, reason):
+    decision = via_gateway(lambda _: response(queue, reason))
+    assert (decision.queue, decision.reason, decision.usage) == (
+        queue,
+        reason,
+        Usage(17, 2),
+    )
+    assert decision.request_id == REQUEST_ID
 
 
 @pytest.mark.parametrize(
     "reply",
     [
-        httpx.Response(429),
-        httpx.Response(403),
-        httpx.Response(503),
         httpx.Response(200, text="invalid"),
+        httpx.Response(200, json=[]),
+        response("refund"),
+        response("billing", "ambiguous"),
+        response("review", "accepted"),
+        response("review", "made up"),
         response(tokens=-1),
         response(tokens=True),
+        response(usage=None),
+        response(queue=["billing"]),
     ],
 )
-def test_untrusted_response_goes_to_review(reply):
+def test_a_response_outside_the_contract_cannot_route(reply):
     decision = via_gateway(lambda _: reply)
+    assert (decision.queue, decision.reason) == ("review", "invalid response")
+
+
+@pytest.mark.parametrize("value", ["a b", "x" * 101, 7, None])
+def test_unexpected_model_name_is_dropped(value):
+    assert via_gateway(lambda _: response(model=value)).model is None
+
+
+def test_unexpected_output_never_enters_decision():
+    decision = via_gateway(lambda _: response("synthetic echo"))
     assert decision.queue == "review"
-    assert decision.usage is None
+    assert "synthetic echo" not in repr(decision)
 
 
 def test_timeout_is_not_blindly_retried():
@@ -91,68 +128,34 @@ def test_timeout_is_not_blindly_retried():
 
 
 @pytest.mark.parametrize(
-    "fields", [{"refusal": "declined"}, {"role": "user"}, {"tool_calls": [{}]}]
-)
-def test_contradictory_completion_cannot_route(fields):
-    data = response().json()
-    data["choices"][0]["message"].update(fields)
-    assert via_gateway(lambda _: httpx.Response(200, json=data)).queue == "review"
-
-
-def test_unexpected_output_never_enters_decision():
-    decision = via_gateway(lambda _: response("synthetic echo"))
-    assert decision.queue == "review"
-    assert "synthetic echo" not in repr(decision)
-
-
-@pytest.mark.parametrize(
     "status,reason",
     [
         (401, "authentication"),
         (403, "authorization"),
         (429, "throttled"),
+        (502, "upstream"),
         (503, "upstream"),
     ],
 )
-def test_operational_reason_contains_no_response_body(status, reason):
-    decision = via_gateway(lambda _: httpx.Response(status, text="private detail"))
-    assert decision.reason == reason
+def test_operational_reason_has_a_request_id_and_no_response_body(status, reason):
+    reply = httpx.Response(
+        status, text="private detail", headers={"x-request-id": REQUEST_ID}
+    )
+    decision = via_gateway(lambda _: reply)
+    assert (decision.reason, decision.request_id) == (reason, REQUEST_ID)
     assert "private detail" not in repr(decision)
+
+
+def test_request_id_must_be_a_guid():
+    reply = httpx.Response(429, headers={"x-request-id": "private detail"})
+    assert via_gateway(lambda _: reply).request_id is None
 
 
 @pytest.mark.parametrize("status", [201, 202, 206])
 def test_only_a_final_http_200_can_route(status):
     decision = via_gateway(lambda _: httpx.Response(status, json=response().json()))
-    assert decision.queue == "review"
-    assert decision.reason == "invalid response"
+    assert (decision.queue, decision.reason) == ("review", "invalid response")
     assert decision.usage is None
-
-
-@pytest.mark.parametrize("field", ["function_call", "tool_calls"])
-@pytest.mark.parametrize("value", [False, {}, "", 0])
-def test_malformed_invocation_metadata_cannot_route(field, value):
-    data = response().json()
-    data["choices"][0]["message"][field] = value
-    decision = via_gateway(lambda _: httpx.Response(200, json=data))
-    assert decision.queue == "review"
-    assert decision.usage == Usage(17, 2)
-
-
-@pytest.mark.parametrize(
-    "fields,finish,reason",
-    [
-        ({"content": "ship"}, "length", "invalid response"),
-        ({"content": None, "refusal": "no"}, "stop", "refused"),
-        ({"content": None}, "content_filter", "filtered"),
-        ({"content": "shipping", "role": "user"}, "stop", "invalid response"),
-    ],
-)
-def test_billed_usage_is_kept_when_a_response_is_rejected(fields, finish, reason):
-    data = response(finish=finish).json()
-    data["choices"][0]["message"].update(fields)
-    decision = via_gateway(lambda _: httpx.Response(200, json=data))
-    assert (decision.queue, decision.reason) == ("review", reason)
-    assert decision.usage == Usage(17, 2)
 
 
 @pytest.mark.parametrize(
@@ -167,17 +170,3 @@ def test_billed_usage_is_kept_when_a_response_is_rejected(fields, finish, reason
 )
 def test_a_filtered_ticket_is_not_reported_as_a_broken_request(reply, reason):
     assert via_gateway(lambda _: reply).reason == reason
-
-
-@pytest.mark.parametrize(
-    "fields", [{}, {"message": None}, {"message": {"refusal": "blocked"}}]
-)
-def test_filter_finish_reason_takes_priority_over_message(fields):
-    data = response().json()
-    data["choices"] = [{"finish_reason": "content_filter", **fields}]
-    decision = via_gateway(lambda _: httpx.Response(200, json=data))
-    assert (decision.queue, decision.reason, decision.usage) == (
-        "review",
-        "filtered",
-        Usage(17, 2),
-    )

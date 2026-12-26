@@ -61,9 +61,33 @@ The offline suite skips these checks without an origin. Review `authentication` 
 
 The deployment does not upgrade its model version and stops serving when that version is retired. Track the retirement date, then change `TF_VAR_model`, run the cases and apply a reviewed plan before it.
 
-Only HTTP 200 can produce an automatic route. An accepted or partial response (202 or 206) produces `invalid response` with unknown usage. A rejected HTTP 200 response keeps any valid token counts. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
+Only HTTP 200 can produce an automatic route. The gateway turns an accepted or partial backend response (202 or 206) into 502, which shows as `upstream` with unknown usage. A rejected HTTP 200 response keeps any valid token counts. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
 
-The adapter accepts missing or null invocation fields and an empty tool list. Other values require review, including malformed values such as an empty function object.
+The gateway accepts missing or null invocation fields and an empty tool list. Other values require review, including malformed values such as an empty function object. Deploy the gateway and client together, because the reply is no longer a chat completion.
+
+## Trace a decision
+
+Each decision that reached the gateway has a `request_id`, printed by the command. Application Insights keeps the response header, so find the request with:
+
+```kusto
+requests
+| where customDimensions["Response-x-request-id"] == "<request id>"
+| project timestamp, resultCode, duration
+```
+
+Token metrics arrive under the `support-router` namespace. To split them by dimension, turn on **Custom metrics (Preview)** with dimensions under the Application Insights resource's usage and estimated costs. Terraform does not set this. Logs are kept for 30 days and add ingestion cost.
+
+The token budget is `TF_VAR_tokens_per_minute`, shared by all callers. Keep it within the deployment quota. It counts usage after each response, so concurrent calls can briefly exceed it. A 429 shows as `throttled`.
+
+## Compare model versions
+
+```bash
+uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" --output baseline.json
+# Change TF_VAR_model, review the plan, apply, then:
+uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" --baseline baseline.json
+```
+
+A run makes 32 billed calls and takes a few minutes, pacing itself under the request limit. It fails on lower accuracy, any new wrong automatic route or an incomplete run. Read `by_category` and `review_rate` too, since sending everything to review never routes wrongly and still helps nobody. Thirty-two cases are a smoke test. Add reviewed, anonymized cases that match your traffic before using the result to promote a model.
 
 ## What changes in production?
 
