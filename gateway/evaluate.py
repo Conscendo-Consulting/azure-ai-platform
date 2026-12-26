@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import re
+import tempfile
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -109,11 +110,23 @@ def score(
     }
 
 
+def _check_writable(path: Path) -> None:
+    """Fail before any billed call, without creating or changing the report."""
+    if path.exists():
+        with path.open("a"):
+            pass
+    else:
+        with tempfile.TemporaryFile(dir=path.parent):
+            pass
+
+
 def _compatible(report: dict, mode: str, fingerprint: str, ids: list[str]) -> list[str]:
     if not isinstance(report, dict) or report.get("schema_version") != SCHEMA:
         return ["Unsupported report schema. Regenerate the baseline."]
     if report.get("complete") is not True or report.get("not_scored") != {}:
         return ["A run is incomplete. Repeat it before comparing."]
+    if report.get("problems"):
+        return ["That run failed its checks. Use a report that passed."]
     if report.get("mode") != mode or mode not in {"fixture", "gateway"}:
         return ["Cannot compare different evaluation modes."]
     if (
@@ -226,6 +239,8 @@ def main(argv: list[str] | None = None) -> None:
                 )
             ):
                 parser.error("Output must be separate from the baseline and cases.")
+        if args.output:
+            _check_writable(args.output)
         cases = load(args.cases)
         fingerprint = dataset_id(cases)
         if args.baseline:
@@ -285,7 +300,13 @@ def main(argv: list[str] | None = None) -> None:
         )
     )
     if args.output:
-        args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        report = json.dumps(result, indent=2) + "\n"
+        try:
+            args.output.write_text(report, encoding="utf-8")
+        except OSError as error:
+            # The calls are already paid for, so keep the results on screen.
+            print(report)
+            problems.append(f"Could not write the report: {error}")
     if problems:
         raise SystemExit("\n".join(problems))
 

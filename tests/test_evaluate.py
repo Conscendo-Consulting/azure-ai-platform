@@ -253,3 +253,59 @@ def test_reject_invalid_limits_and_case_overwrite(tmp_path):
     with pytest.raises(SystemExit):
         main(["--cases", str(path), "--output", str(path)])
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("bad", ["missing folder", "a folder", "file as folder"])
+def test_unwritable_output_fails_before_any_case_runs(tmp_path, monkeypatch, bad):
+    (tmp_path / "file").write_text("")
+    output = {
+        "missing folder": tmp_path / "nope" / "report.json",
+        "a folder": tmp_path,
+        "file as folder": tmp_path / "file" / "report.json",
+    }[bad]
+    monkeypatch.setattr(
+        "gateway.evaluate.score", lambda *_, **__: pytest.fail("Ran the cases")
+    )
+    with pytest.raises(SystemExit):
+        main(["--output", str(output)])
+
+
+def test_checking_the_output_leaves_no_file_and_keeps_an_old_report(
+    tmp_path, monkeypatch
+):
+    old = tmp_path / "old.json"
+    old.write_text("previous")
+
+    def stop(*_, **__):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("gateway.evaluate.score", stop)
+    for output in (old, tmp_path / "new.json"):
+        with pytest.raises(KeyboardInterrupt):
+            main(["--output", str(output)])
+    assert old.read_text() == "previous"
+    assert list(tmp_path.iterdir()) == [old]
+
+
+def test_results_are_printed_if_the_report_cannot_be_written(
+    tmp_path, monkeypatch, capsys
+):
+    def full(*_, **__):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr("pathlib.Path.write_text", full)
+    with pytest.raises(SystemExit, match="Could not write"):
+        main(["--output", str(tmp_path / "report.json")])
+    assert '"results"' in capsys.readouterr().out
+
+
+def test_a_failed_run_cannot_become_the_baseline(tmp_path):
+    failed = tmp_path / "failed.json"
+    with pytest.raises(SystemExit):
+        main(["--min-accuracy", "0.99", "--output", str(failed)])
+    with pytest.raises(SystemExit) as error:
+        main(["--baseline", str(failed)])
+    assert error.value.code == 2  # Rejected before any case runs.
+    good = score(cases("billing"), answers("billing"))
+    assert compare({**good, "problems": ["Too many wrong routes."]}, good)
+    assert not compare({**good, "problems": []}, good)

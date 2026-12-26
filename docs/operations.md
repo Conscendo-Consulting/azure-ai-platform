@@ -94,7 +94,7 @@ uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER
   --baseline baseline.json --output candidate.json
 ```
 
-Each live run submits 32 requests with pacing and may incur charges. A lower accuracy, a newly misrouted case, a different wrong destination for an existing error or an incomplete run causes a nonzero exit. Keep baseline and candidate paths distinct. A failed candidate report records the problems for diagnosis. Protect the baseline in versioned storage and promote a replacement only after review.
+Each live run submits 32 requests with pacing and may incur charges. A lower accuracy, a newly misrouted case, a different wrong destination for an existing error or an incomplete run causes a nonzero exit. Keep baseline and candidate paths distinct. A failed candidate report records the problems for diagnosis and is refused as a baseline. The command checks that the output path is writable before it makes any call, and prints the full report if writing still fails. Protect the baseline in versioned storage and promote a replacement only after review.
 
 To enforce absolute limits, add options such as `--min-accuracy 0.90 --max-wrong-routes 0`. These are examples. Set limits with the support team. Each option is independent and applies even without a baseline. Review category scores and review rate alongside accuracy.
 
