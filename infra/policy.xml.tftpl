@@ -1,7 +1,13 @@
 <policies>
   <inbound>
     <base />
+    <!-- A bad token is 401. A valid token without the role or scope is 403. -->
     <validate-jwt header-name="Authorization" require-scheme="Bearer" output-token-variable-name="caller">
+      <openid-config url="https://login.microsoftonline.com/${tenant}/v2.0/.well-known/openid-configuration" />
+      <audiences><audience>${audience}</audience></audiences>
+      <issuers><issuer>https://login.microsoftonline.com/${tenant}/v2.0</issuer></issuers>
+    </validate-jwt>
+    <validate-jwt header-name="Authorization" require-scheme="Bearer" failed-validation-httpcode="403" failed-validation-error-message="Missing grant">
       <openid-config url="https://login.microsoftonline.com/${tenant}/v2.0/.well-known/openid-configuration" />
       <audiences><audience>${audience}</audience></audiences>
       <issuers><issuer>https://login.microsoftonline.com/${tenant}/v2.0</issuer></issuers>
@@ -39,6 +45,7 @@
         return new JObject(
             new JProperty("model", "${deployment}"),
             new JProperty("max_completion_tokens", 32),
+            new JProperty("temperature", 0),
             new JProperty("messages", new JArray(
                 new JObject(
                     new JProperty("role", "system"),

@@ -13,12 +13,17 @@ variable "audience" {
 }
 
 variable "model" {
-  description = "A regionally available OpenAI chat model supporting max_completion_tokens."
+  description = "A pinned OpenAI chat model supporting temperature 0 and max_completion_tokens."
   type = object({
     name     = string
     version  = string
     capacity = number
   })
+  nullable = false
+  validation {
+    condition     = try(trimspace(var.model.version) != "", false)
+    error_message = "Specify a nonblank model version for the deployment."
+  }
 }
 
 resource "azurerm_cognitive_account" "foundry" {
@@ -37,6 +42,8 @@ resource "azurerm_cognitive_account" "foundry" {
 resource "azurerm_cognitive_deployment" "classifier" {
   name                 = "ticket-router"
   cognitive_account_id = azurerm_cognitive_account.foundry.id
+  # A new model version is a routing change. Apply it through a reviewed plan.
+  version_upgrade_option = "NoAutoUpgrade"
   model {
     format  = "OpenAI"
     name    = var.model.name

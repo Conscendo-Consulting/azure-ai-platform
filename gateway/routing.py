@@ -39,11 +39,15 @@ class Unavailable(Exception):
             "transport",
             "invalid response",
             "refused",
+            "filtered",
             "request rejected",
         ],
+        usage: Usage | None = None,
     ):
         super().__init__(reason)
         self.reason = reason
+        # Set when a completed call was billed but its answer cannot be used.
+        self.usage = usage
 
 
 def route(ticket: str, complete: Callable[[str], Completion]) -> Decision:
@@ -52,7 +56,7 @@ def route(ticket: str, complete: Callable[[str], Completion]) -> Decision:
     try:
         result = complete(ticket)
     except Unavailable as failure:
-        return Decision("review", failure.reason)
+        return Decision("review", failure.reason, failure.usage)
     usage = Usage(result.prompt_tokens, result.completion_tokens)
     match result.label.strip():
         case "billing":
