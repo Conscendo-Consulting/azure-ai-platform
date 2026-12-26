@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added mock-provider Terraform tests for keyless model access, the gateway role scope and HTTPS.
+
 ## 0.2.1
 
 - Require HTTP 200 before routing a model response.

@@ -1,0 +1,43 @@
+mock_provider "azurerm" {
+  override_during = plan
+  mock_data "azurerm_client_config" {
+    defaults = { tenant_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" }
+  }
+  mock_resource "azurerm_cognitive_account" {
+    defaults = { id = "/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/models" }
+  }
+  mock_resource "azurerm_api_management" {
+    defaults = { identity = { principal_id = "22222222-2222-2222-2222-222222222222" } }
+  }
+}
+variables {
+  name            = "csdemo1234"
+  audience        = "33333333-3333-3333-3333-333333333333"
+  publisher_email = "operations@example.com"
+  model           = { name = "example", version = "1", capacity = 1 }
+}
+run "keyless_model_access" {
+  command = plan
+  assert {
+    condition     = !azurerm_cognitive_account.foundry.local_auth_enabled
+    error_message = "The model account must not accept API keys."
+  }
+  assert {
+    condition     = azurerm_role_assignment.invoke.scope == azurerm_cognitive_account.foundry.id && azurerm_role_assignment.invoke.role_definition_name == "Cognitive Services OpenAI User" && azurerm_role_assignment.invoke.principal_id == "22222222-2222-2222-2222-222222222222"
+    error_message = "Only the gateway identity may invoke, scoped to the model account."
+  }
+  assert {
+    condition     = one(azurerm_api_management_api.support.protocols) == "https"
+    error_message = "The support API must be HTTPS only."
+  }
+}
+run "reject_name" {
+  command = plan
+  variables { name = "Demo" }
+  expect_failures = [var.name]
+}
+run "reject_audience" {
+  command = plan
+  variables { audience = "api://tickets" }
+  expect_failures = [var.audience]
+}
