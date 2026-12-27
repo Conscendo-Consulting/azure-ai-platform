@@ -104,6 +104,12 @@ Each live run submits 32 requests with pacing and may incur charges. A lower acc
 
 To enforce absolute limits, add options such as `--min-accuracy 0.90 --max-wrong-routes 0`. These are examples. Set limits with the support team. Each option is independent and applies even without a baseline. Review category scores and review rate alongside accuracy.
 
+Each report gives `latency_ms` at the 50th and 95th percentile and the slowest call, timed at the client around each request. Pacing delay is excluded. The bundled set is small, so its 95th percentile rests on a few calls.
+
+To compare spend, pass both `--input-price` and `--output-price` per million tokens from your own rate card. `cost.per_correct_decision` divides model token spend by correct decisions, so a cheaper model that sends more tickets to the wrong place can cost more per useful answer. The estimate excludes gateway hours, logs and network charges.
+
+Check `cost.complete` before comparing models. If any call lacks token counts, `cost.complete` is `false` and `cost.calls_without_usage` counts those calls. The total and cost per correct decision then include only reported usage and may understate spend. This flag measures usage coverage separately from scoring completeness.
+
 Use unique case IDs, nonblank categories and tickets, and expected queues of `billing`, `shipping` or `review`. Keep IDs and categories free of sensitive data. Reports store the UTC start time, mode, per-case decisions and reasons, token totals and observed model names. They omit ticket text. The optional Terraform metadata records the configured deployment, model version and a single digest of the policy template including its prompt. It describes the supplied configuration and cannot establish what Azure ran.
 
 Regenerate unversioned baselines. Comparisons require matching modes and the same ordered dataset, including ticket text, labels and categories. JSON key order and formatting can vary. Offline fixture runs only exercise the command. Treat the bundled cases as a smoke test and add reviewed, anonymized examples before a promotion decision.

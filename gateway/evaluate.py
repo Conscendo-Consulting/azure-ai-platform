@@ -54,6 +54,29 @@ def dataset_id(cases: list[dict]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def percentile(values: list[float], share: float) -> float:
+    """Nearest rank, so the result is always a time that was observed."""
+    return sorted(values)[math.ceil(share * len(values)) - 1]
+
+
+def cost(report: dict, input_price: float, output_price: float) -> dict:
+    """Model token spend only, at the prices per million tokens the caller supplies."""
+    total = (
+        report["prompt_tokens"] * input_price
+        + report["completion_tokens"] * output_price
+    ) / 1_000_000
+    correct = report["correct"]
+    return {
+        "input_price_per_million": input_price,
+        "output_price_per_million": output_price,
+        "complete": report["calls_without_usage"] == 0,
+        "total": total,
+        "per_correct_decision": total / correct if correct else None,
+        # A call that returned no usage may still have been billed.
+        "calls_without_usage": report["calls_without_usage"],
+    }
+
+
 def score(
     cases: list[dict],
     complete: Callable[[str], Completion],
@@ -65,19 +88,26 @@ def score(
     fingerprint = dataset_id(cases)
     started = datetime.now(UTC).isoformat()
     results = {}
-    correct, review, tokens = 0, 0, 0
+    correct, review = 0, 0
+    prompt_tokens, completion_tokens, without_usage = 0, 0, 0
+    times: list[float] = []
     wrong_routes, not_scored, models, categories = [], {}, set(), {}
     for number, case in enumerate(cases):
         if number:
             time.sleep(delay)
+        clock = time.monotonic()
         decision = route(case["ticket"], complete)
+        times.append((time.monotonic() - clock) * 1000)
         results[case["id"]] = {
             "expected": case["expected"],
             "actual": decision.queue,
             "reason": decision.reason,
         }
         if decision.usage:
-            tokens += decision.usage.prompt_tokens + decision.usage.completion_tokens
+            prompt_tokens += decision.usage.prompt_tokens
+            completion_tokens += decision.usage.completion_tokens
+        else:
+            without_usage += 1
         if decision.model:
             models.add(decision.model)
         if decision.reason not in MODEL_REASONS:
@@ -105,7 +135,16 @@ def score(
         "wrong_routes": wrong_routes,
         "not_scored": not_scored,
         "by_category": {name: f"{ok}/{of}" for name, (ok, of) in categories.items()},
-        "tokens": tokens,
+        "correct": correct,
+        "tokens": prompt_tokens + completion_tokens,
+        "prompt_tokens": prompt_tokens,
+        "completion_tokens": completion_tokens,
+        "calls_without_usage": without_usage,
+        "latency_ms": {
+            "p50": round(percentile(times, 0.5), 1),
+            "p95": round(percentile(times, 0.95), 1),
+            "max": round(max(times), 1),
+        },
         "models": sorted(models),
     }
 
@@ -206,6 +245,12 @@ def main(argv: list[str] | None = None) -> None:
         help="Seconds between gateway calls, to stay within the request limit",
     )
     parser.add_argument(
+        "--input-price", type=float, help="Price per million input tokens"
+    )
+    parser.add_argument(
+        "--output-price", type=float, help="Price per million output tokens"
+    )
+    parser.add_argument(
         "--min-accuracy", type=float, help="Minimum fraction correct (0 to 1)"
     )
     parser.add_argument(
@@ -221,6 +266,11 @@ def main(argv: list[str] | None = None) -> None:
         parser.error("Expected a nonnegative --max-wrong-routes")
     if not math.isfinite(args.delay) or args.delay < 0:
         parser.error("Expected a finite nonnegative delay")
+    prices = (args.input_price, args.output_price)
+    if any(p is not None for p in prices) and not all(
+        p is not None and math.isfinite(p) and p >= 0 for p in prices
+    ):
+        parser.error("Provide both --input-price and --output-price, zero or more")
     if bool(args.gateway) != bool(args.audience):
         parser.error("Provide both --gateway and --audience for Azure")
     if args.gateway and not re.fullmatch(ORIGIN, args.gateway):
@@ -279,6 +329,8 @@ def main(argv: list[str] | None = None) -> None:
                 cases, partial(classify, client, token), args.delay, mode=mode
             )
     result["deployment"] = deployment
+    if args.input_price is not None:
+        result["cost"] = cost(result, args.input_price, args.output_price)
     result["limits"] = {
         "min_accuracy": args.min_accuracy,
         "max_wrong_routes": args.max_wrong_routes,
