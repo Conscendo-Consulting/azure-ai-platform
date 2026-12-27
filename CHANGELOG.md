@@ -1,14 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+**Upgrade together.** The gateway and client now exchange a routing decision. Regenerate old evaluation baselines before comparing deployments. [Upgrade and recovery](docs/operations.md#upgrade-and-recovery)
 
 - Remove backend headers that describe the deployment or quota from gateway replies.
-- Add a per-caller token budget. The shared budget now defaults to 6,000 tokens per minute and must exceed the per-caller budget by 4,500.
+- Add a per-caller token budget. The shared budget now defaults to 6,000 tokens per minute and must exceed the per-caller budget by at least 4,500.
 - Compile every expression in the gateway policy in tests, including the model request.
 - **Client change**. The gateway returns a routing decision instead of a chat completion. Deploy the gateway and client together. The gateway maps backend 401, 403 and 201 through 399 to 502. Other backend errors retain their status and return a bounded error code.
 - Enforce the allowed labels in the gateway policy and test that code by compiling it.
 - Add a request ID to every gateway reply, Application Insights telemetry without content and token metrics.
-- Add a token budget shared by all callers.
 - Add a labeled synthetic ticket set and `python -m gateway.evaluate` to compare model versions. Regenerate older baselines with the versioned report format. Comparisons require the same dataset and execution mode. A failed report cannot be a baseline, and an unwritable output path fails before any call.
 - Require an explicit nonblank model version. Check missing role and missing scope separately in the Azure sandbox.
 - Preserve the filtered reason when a completion omits the message or includes refusal metadata.
