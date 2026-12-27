@@ -46,7 +46,7 @@ flowchart TD
 
 </details>
 
-**Upgrading to 0.3.0?** Deploy the gateway policy and client together. The response format has changed. [Upgrade and recovery](docs/operations.md#upgrade-and-recovery)
+**Upgrading from a version before 0.3.0?** Deploy the gateway policy and client together. The response format has changed. [Upgrade and recovery](docs/operations.md#upgrade-and-recovery)
 
 ## Run locally
 
