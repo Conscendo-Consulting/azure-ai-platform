@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Register the Azure resource providers the deployment needs, which AzureRM 5 no longer does by default.
+
 ## 0.3.0
 
 **Upgrade together.** The gateway and client now exchange a routing decision. Regenerate old evaluation baselines before comparing deployments. [Upgrade and recovery](docs/operations.md#upgrade-and-recovery)
