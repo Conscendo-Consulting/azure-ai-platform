@@ -59,6 +59,10 @@ The offline suite skips these checks without an origin. Review `authentication` 
 
 ## Upgrade and recovery
 
+When moving from 0.2.1, pause automatic assignment. Save the previous policy, model configuration and client revision. Review the Terraform plan with the pinned AzureRM provider and check the new telemetry resources and token budgets. Deploy the policy and client together.
+
+Before resuming, run the [acceptance checks](#acceptance-and-recovery) and [compare model versions](#compare-model-versions) with a compatible baseline. If the contract fails, restore the matching policy and client together and reconcile tickets held for review.
+
 The deployment does not upgrade its model version and stops serving when that version is retired. Track the retirement date, then change `TF_VAR_model`, run the cases and apply a reviewed plan before it.
 
 Only HTTP 200 can produce an automatic route. Caller authentication and grant failures remain 401 and 403. The outbound policy maps backend 401, 403 and statuses 201 through 399 to 502. Other backend errors retain their HTTP status with a sanitized body, including 400 for a blocked prompt and 429 for throttling. A 502 appears as `upstream` with unknown usage. A rejected HTTP 200 response keeps any valid token counts. Keep the ticket in review and inspect the gateway response contract. Do not retry automatically because inference may have completed.
@@ -67,7 +71,7 @@ The gateway accepts missing or null invocation fields and an empty tool list. Ot
 
 ## Trace a decision
 
-Each decision that reached the gateway has a `request_id`, printed by the command. Application Insights keeps the response header, so find the request with:
+The CLI prints `request=` when it receives a valid `x-request-id` UUID. A timeout can leave you without an ID even if inference started. Look up the response header in Application Insights.
 
 ```kusto
 requests
@@ -83,7 +87,7 @@ The gateway removes known backend headers that describe the deployment or quota.
 
 ## Compare model versions
 
-Use an isolated sandbox. Capture the baseline before changing the model. Read the Terraform output again after applying the candidate plan so that each report describes its own deployment.
+Use an isolated sandbox. Set `ROUTER_ORIGIN` and `ROUTER_AUDIENCE` as shown in [Acceptance and recovery](#acceptance-and-recovery) and sign in with the allowed identity. Capture the baseline before changing the model. Read the Terraform output again after applying the candidate plan so that each report describes its own deployment.
 
 ```bash
 uv run python -m gateway.evaluate --gateway "$ROUTER_ORIGIN" --audience "$ROUTER_AUDIENCE" \

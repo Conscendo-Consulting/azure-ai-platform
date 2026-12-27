@@ -4,7 +4,7 @@
 
 [![Verify](https://github.com/Conscendo-Consulting/azure-ai-platform/actions/workflows/verify.yml/badge.svg)](https://github.com/Conscendo-Consulting/azure-ai-platform/actions/workflows/verify.yml) [![Terraform](https://github.com/Conscendo-Consulting/azure-ai-platform/actions/workflows/infra.yml/badge.svg)](https://github.com/Conscendo-Consulting/azure-ai-platform/actions/workflows/infra.yml)
 
-A support team wants to route delivery and invoice questions without giving every application a model key. The application sends one ticket. Azure API Management verifies the caller and builds a fixed request to a Microsoft Foundry model deployment. Only two labels can leave the review queue.
+A support team wants to route delivery and invoice questions without giving every application a model key. The application sends one ticket. Azure API Management verifies the caller and builds a fixed request to a Microsoft Foundry model deployment. The gateway returns a routing decision. The application can assign a ticket to billing or shipping, or leave it for human review.
 
 This is a single-workload platform example. The local run uses deterministic fixtures. The optional Azure path invokes a real model.
 
@@ -27,6 +27,8 @@ flowchart TD
 
 </details>
 
+**Upgrading to 0.3.0?** Deploy the gateway policy and client together. The response format has changed. [Upgrade and recovery](docs/operations.md#upgrade-and-recovery)
+
 ## Run locally
 
 Use Python 3.12 and [uv](https://docs.astral.sh/uv/).
@@ -39,7 +41,15 @@ uv run python -m pytest -q
 
 Running the gateway policy tests also needs the [.NET SDK](https://dotnet.microsoft.com/download) 8 or later. They are skipped without it.
 
-Expect shipping, billing and review in that order. Counts in fixture mode are invented for the walkthrough. These three cases exercise the contract. They cannot measure model quality.
+The offline command prints three decisions.
+
+```text
+1: shipping (accepted), tokens=42
+2: billing (accepted), tokens=43
+3: review (ambiguous), tokens=36
+```
+
+The calling application must store tickets and act on the decisions. The sample does not create queues. Counts in fixture mode are invented for the walkthrough. These three cases exercise the contract. They cannot measure model quality.
 
 | Boundary | Contract |
 | --- | --- |
@@ -70,6 +80,6 @@ The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of 
 
 ## Further reading
 
-[Decision record](docs/decision-001.md) · [Threat model](docs/threat-model.md) · [Release notes](CHANGELOG.md) · [MIT and asset terms](NOTICE.md)
+[Decision record](docs/decision-001.md) · [Threat model](docs/threat-model.md) · [GitHub releases](https://github.com/Conscendo-Consulting/azure-ai-platform/releases) · [Changelog](CHANGELOG.md) · [Security policy](SECURITY.md) · [MIT and asset terms](NOTICE.md)
 
 [Deploy, operate and tear down](docs/operations.md) · [Engineering guide](AGENTS.md) · [conscendo](https://conscendoconsulting.com/)
