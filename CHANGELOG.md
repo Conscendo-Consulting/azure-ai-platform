@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Remove backend headers that describe the deployment or quota from gateway replies.
+- Add a per-caller token budget. The shared budget now defaults to 6,000 tokens per minute and must exceed the per-caller budget by 4,500.
+- Compile every expression in the gateway policy in tests, including the model request.
 - **Client change**. The gateway returns a routing decision instead of a chat completion. Deploy the gateway and client together. The gateway maps backend 401, 403 and 201 through 399 to 502. Other backend errors retain their status and return a bounded error code.
 - Enforce the allowed labels in the gateway policy and test that code by compiling it.
 - Add a request ID to every gateway reply, Application Insights telemetry without content and token metrics.

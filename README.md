@@ -47,7 +47,7 @@ Expect shipping, billing and review in that order. Counts in fixture mode are in
 | Gateway | Single tenant, delegated scope and app role, ten requests per subject per minute |
 | Model | Chat Completions, one pinned model version, temperature 0, 32 completion tokens |
 | Gateway reply | Queue, reason, token usage and model name, plus an `x-request-id` header. Never model text |
-| Budget | 1,000 tokens per minute shared by all callers, adjustable |
+| Budget | 1,000 tokens per minute for one caller and 6,000 shared, both adjustable |
 | Application | Accepts only that reply shape and its allowed queue and reason pairs |
 
 ## Architecture decisions

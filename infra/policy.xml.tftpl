@@ -57,7 +57,8 @@
         ).ToString();
     }</set-body>
     <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
-    <!-- One shared budget across all callers, on top of the per-user request limit. -->
+    <!-- A per-caller budget, so one caller cannot take the budget everyone shares. -->
+    <llm-token-limit counter-key='@("caller-" + ((Jwt)context.Variables["caller"]).Subject)' tokens-per-minute="${tokens_per_caller_per_minute}" estimate-prompt-tokens="false" />
     <llm-token-limit counter-key="support-router" tokens-per-minute="${tokens_per_minute}" estimate-prompt-tokens="false" />
     <llm-emit-token-metric namespace="support-router">
       <dimension name="API ID" />
@@ -71,6 +72,27 @@
     <!-- Only the routing decision leaves the gateway. Model text and backend errors stay here. -->
     <set-header name="x-request-id" exists-action="override"><value>@(context.RequestId.ToString())</value></set-header>
     <set-header name="Content-Type" exists-action="override"><value>application/json</value></set-header>
+    <!-- Backend headers that describe the deployment or its quota. Retry-After stays.
+         This is a list of known names. The sandbox test reports any other. -->
+    <set-header name="apim-request-id" exists-action="delete" />
+    <set-header name="azureml-model-session" exists-action="delete" />
+    <set-header name="openai-model" exists-action="delete" />
+    <set-header name="openai-organization" exists-action="delete" />
+    <set-header name="openai-processing-ms" exists-action="delete" />
+    <set-header name="openai-version" exists-action="delete" />
+    <set-header name="x-envoy-upstream-service-time" exists-action="delete" />
+    <set-header name="x-ms-client-request-id" exists-action="delete" />
+    <set-header name="x-ms-deployment-name" exists-action="delete" />
+    <set-header name="x-ms-rai-invoked" exists-action="delete" />
+    <set-header name="x-ms-region" exists-action="delete" />
+    <set-header name="x-ms-served-model" exists-action="delete" />
+    <set-header name="x-ratelimit-limit-requests" exists-action="delete" />
+    <set-header name="x-ratelimit-limit-tokens" exists-action="delete" />
+    <set-header name="x-ratelimit-remaining-requests" exists-action="delete" />
+    <set-header name="x-ratelimit-remaining-tokens" exists-action="delete" />
+    <set-header name="x-ratelimit-reset-requests" exists-action="delete" />
+    <set-header name="x-ratelimit-reset-tokens" exists-action="delete" />
+    <set-header name="retry-after-ms" exists-action="delete" />
     <set-body>@{
         var status = context.Response.StatusCode;
         var text = context.Response.Body == null ? "" : context.Response.Body.As&lt;string&gt;(preserveContent: true);

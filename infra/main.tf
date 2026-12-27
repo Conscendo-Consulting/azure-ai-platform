@@ -15,9 +15,25 @@ variable "audience" {
 variable "tokens_per_minute" {
   description = "Token budget shared by all callers. Match it to the deployment quota."
   type        = number
-  default     = 1000
+  default     = 6000
   validation {
     condition     = var.tokens_per_minute >= 100 && floor(var.tokens_per_minute) == var.tokens_per_minute
+    error_message = "Use a whole number of at least 100 tokens."
+  }
+  # The limit counts usage after a response, so one caller can pass their own
+  # budget by one request. A 4,096-byte ticket stays under 4,500 tokens.
+  validation {
+    condition     = var.tokens_per_minute >= var.tokens_per_caller_per_minute + 4500
+    error_message = "Keep at least 4500 tokens above the per-caller budget."
+  }
+}
+
+variable "tokens_per_caller_per_minute" {
+  description = "Token budget for one caller."
+  type        = number
+  default     = 1000
+  validation {
+    condition     = var.tokens_per_caller_per_minute >= 100 && floor(var.tokens_per_caller_per_minute) == var.tokens_per_caller_per_minute
     error_message = "Use a whole number of at least 100 tokens."
   }
 }
@@ -104,7 +120,8 @@ resource "azurerm_api_management_api_policy" "routing" {
     host       = azurerm_cognitive_account.foundry.custom_subdomain_name
     deployment = azurerm_cognitive_deployment.classifier.name
 
-    tokens_per_minute = var.tokens_per_minute
+    tokens_per_minute            = var.tokens_per_minute
+    tokens_per_caller_per_minute = var.tokens_per_caller_per_minute
   })
   depends_on = [azurerm_api_management_api_diagnostic.routing]
 }

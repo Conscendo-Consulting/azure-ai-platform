@@ -108,3 +108,21 @@ run "evaluation_identifies_model_and_policy" {
     error_message = "Evaluation metadata must identify the configured deployment, model and policy template."
   }
 }
+
+run "one_caller_cannot_take_the_shared_budget" {
+  command = plan
+
+  assert {
+    condition     = var.tokens_per_minute >= var.tokens_per_caller_per_minute + 4500
+    error_message = "Leave room for other callers after one caller's largest request."
+  }
+}
+
+run "reject_shared_budget_without_headroom" {
+  command = plan
+  variables {
+    tokens_per_minute            = 5000
+    tokens_per_caller_per_minute = 1000
+  }
+  expect_failures = [var.tokens_per_minute]
+}
