@@ -19,7 +19,7 @@ This is a single-workload platform example. The local run uses deterministic fix
 | **Status** | An illustrative example with synthetic data, not client work. CI tests run offline and against mocks and do not deploy to Azure. |
 
 **From conscendo**
-- [A model gateway that returns decisions](https://conscendoconsulting.com/insights/azure-ai-gateway/) is the reference architecture for this sample.
+- [A model gateway on Azure API Management](https://conscendoconsulting.com/insights/azure-apim-model-gateway/) is the reference architecture for this sample.
 - [AI Infrastructure & Model Hosting](https://conscendoconsulting.com/services/model-hosting/) covers testing slow requests and cost per successful task before a release. The [comparison](docs/operations.md#compare-model-versions) here reports both for a small labeled set.
 - [API Management](https://conscendoconsulting.com/services/api-management/) and [AI application security](https://conscendoconsulting.com/services/ai-security/) cover the gateway and the permission checks.
 
