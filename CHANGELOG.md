@@ -1,9 +1,14 @@
 # Changelog
 
-## 0.4.0
+## 0.4.0 · 2026-12-27
 
-- The model comparison reports latency percentiles and, with your token prices, model cost per correct decision. Reports set `cost.complete` to `false` when any call lacks token counts.
+**Comparing models.** Supply both `--input-price` and `--output-price` per million tokens. Check `cost.complete` before comparing spend. Missing usage can understate cost even when all decisions were scored. Existing versioned baselines remain compatible.
+
+- The model comparison reports model token cost per correct decision when both prices are supplied.
 - Register the Azure resource providers the deployment needs, which AzureRM 5 no longer does by default.
+- Report p50, p95 and maximum request latency without the delay between requests.
+- Refresh the architecture diagram and link the walkthrough to related design guidance.
+- Enable automatic squash merges for eligible Dependabot patch and minor updates after required checks pass.
 
 ## 0.3.0
 
