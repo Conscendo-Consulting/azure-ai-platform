@@ -15,6 +15,8 @@ This is a single-workload platform example. The local run uses deterministic fix
 
 ```mermaid
 flowchart TD
+    accTitle: Support ticket routing
+    accDescr: API Management checks the caller and the model response. Only billing and shipping qualify for automatic assignment.
     A[Support application] -->|Delegated bearer token and text| B[API Management]
     B --> C{Scope, role and limits}
     C -->|Allowed| D[Fixed prompt and model]
@@ -23,6 +25,11 @@ flowchart TD
     C -->|Denied| G[Human review]
     F -->|Unknown or incomplete| G
     F -->|Allowed label| H[Billing or shipping]
+    classDef default fill:#f2f5f8,stroke:#65798e,color:#10243d
+    classDef focus fill:#10243d,stroke:#ff7900,stroke-width:2px,color:#ffffff
+    classDef result fill:#ffffff,stroke:#b44b00,stroke-width:2px,color:#10243d
+    class C,F focus
+    class H result
 ```
 
 </details>
