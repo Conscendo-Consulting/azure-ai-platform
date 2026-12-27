@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The model comparison reports latency percentiles and, with your token prices, model cost per correct decision.
 - Register the Azure resource providers the deployment needs, which AzureRM 5 no longer does by default.
 
 ## 0.3.0

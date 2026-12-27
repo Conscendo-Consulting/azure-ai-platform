@@ -3,7 +3,7 @@ from contextlib import nullcontext
 
 import pytest
 
-from gateway.evaluate import CASES, compare, load, main, score
+from gateway.evaluate import CASES, compare, cost, load, main, percentile, score
 from gateway.routing import Completion, Unavailable
 
 
@@ -309,3 +309,29 @@ def test_a_failed_run_cannot_become_the_baseline(tmp_path):
     good = score(cases("billing"), answers("billing"))
     assert compare({**good, "problems": ["Too many wrong routes."]}, good)
     assert not compare({**good, "problems": []}, good)
+
+
+def test_slow_calls_and_cost_per_correct_decision_are_reported(monkeypatch):
+    ticks = iter([0.0, 0.1, 1.0, 1.2, 2.0, 5.0])
+    monkeypatch.setattr("gateway.evaluate.time.monotonic", lambda: next(ticks))
+    result = score(
+        cases("billing", "shipping", "billing"),
+        answers("billing", "billing", Unavailable("timeout")),
+    )
+    assert result["latency_ms"] == {"p50": 200.0, "p95": 3000.0, "max": 3000.0}
+    priced = cost(result, 2.0, 8.0)
+    assert priced["total"] == pytest.approx((20 * 2 + 2 * 8) / 1_000_000)
+    assert priced["per_correct_decision"] == priced["total"]
+    assert priced["calls_without_usage"] == 1
+
+
+def test_percentile_and_cost_without_a_correct_answer():
+    assert percentile([5.0], 0.95) == 5.0
+    result = score(cases("billing"), answers("shipping"))
+    assert cost(result, 1.0, 1.0)["per_correct_decision"] is None
+
+
+def test_one_price_alone_is_refused(capsys):
+    with pytest.raises(SystemExit):
+        main(["--input-price", "1"])
+    assert "Provide both" in capsys.readouterr().err

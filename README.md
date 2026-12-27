@@ -8,6 +8,21 @@ A support team wants to route delivery and invoice questions without giving ever
 
 This is a single-workload platform example. The local run uses deterministic fixtures. The optional Azure path invokes a real model.
 
+## At a glance
+
+| | |
+|---|---|
+| **Decision** | Put the model behind a gateway that checks the caller and returns only an allowed routing decision, never model text. |
+| **Tradeoff** | Label rules live in gateway policy, which is harder to test than application code. |
+| **How to check it** | Run the offline walkthrough and tests below, then [compare model versions](docs/operations.md#compare-model-versions) in a sandbox. |
+| **Left out** | Ticket storage, queues, retries, private networking and a production API Management tier. |
+| **Status** | An illustrative example with synthetic data, not client work. CI tests run offline and against mocks and do not deploy to Azure. |
+
+**From conscendo**
+- [A model gateway that returns decisions](https://conscendoconsulting.com/insights/azure-ai-gateway/) is the reference architecture for this sample.
+- [AI Infrastructure & Model Hosting](https://conscendoconsulting.com/services/model-hosting/) covers testing slow requests and cost per successful task before a release. The [comparison](docs/operations.md#compare-model-versions) here reports both for a small labeled set.
+- [API Management](https://conscendoconsulting.com/services/api-management/) and [AI application security](https://conscendoconsulting.com/services/ai-security/) cover the gateway and the permission checks.
+
 ![Separate routing decisions from model content](docs/architecture.svg)
 
 <details>
@@ -83,7 +98,7 @@ The calling application must store tickets and act on the decisions. The sample 
 uv run python -m gateway.evaluate
 ```
 
-The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. See [comparing model versions](docs/operations.md#compare-model-versions).
+The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. It also reports slow-request times and, with your token prices, model cost per correct decision. See [comparing model versions](docs/operations.md#compare-model-versions).
 
 ## Further reading
 
