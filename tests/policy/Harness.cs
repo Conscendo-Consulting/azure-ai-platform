@@ -21,16 +21,28 @@ public class Body
     }
 }
 
+public class Headers
+{
+    public string GetValueOrDefault(string name, string fallback) { return fallback; }
+}
+
+public class Jwt
+{
+    public string Subject = "synthetic-caller";
+}
+
 public class Message
 {
     public int StatusCode;
     public Body Body;
+    public Headers Headers = new Headers();
 }
 
 public class Context
 {
     public Message Request;
     public Message Response;
+    public Guid RequestId = Guid.Empty;
     public Dictionary<string, object> Variables = new Dictionary<string, object>();
 }
 
@@ -45,6 +57,7 @@ public static class Harness
             var body = Convert.FromBase64String((string)item["body"]);
             var message = new Message { StatusCode = (int)item["status"], Body = new Body(body) };
             var context = new Context { Request = message, Response = message };
+            context.Variables["ticket"] = Encoding.UTF8.GetString(body);
             results.Add(Policy.Run((string)item["expression"], context));
         }
         Console.WriteLine(results.ToString());

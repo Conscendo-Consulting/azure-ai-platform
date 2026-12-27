@@ -9,7 +9,8 @@ The example uses synthetic data. Treat caller input and responses from external 
 | Unreviewed model change | Pinned model version with no automatic upgrade | Track version retirement and review each upgrade |
 | A caller skips output checks | The gateway returns only a closed decision | Verify the deployed policy in Azure |
 | Content in telemetry | Zero body bytes, no client address, masked query strings | Check new diagnostics before enabling them |
-| Shared quota exhausted | Token budget across callers | Size it to the deployment quota and watch throttling |
+| Backend detail in headers | Remove known deployment and quota headers | Run the sandbox test, which fails on unlisted headers |
+| Shared quota exhausted | Per-caller and shared token budgets | Size it to the deployment quota and watch throttling |
 | Instruction in ticket text | Fixed prompt, deployment and allowed destinations | Never grant privileges from a label. Sample human overrides |
 | Sensitive text in telemetry | Keep token counts and bounded reasons only | Disable request and response body logging at every hop |
 

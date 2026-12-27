@@ -22,7 +22,7 @@ Select an available OpenAI chat deployment with GlobalStandard quota, system mes
 ```bash
 export TF_VAR_audience='<API client GUID>'
 export TF_VAR_publisher_email='<operations address>'
-export TF_VAR_model='{"name":"<model>","version":"<version>","capacity":1}'
+export TF_VAR_model='{"name":"<model>","version":"<version>","capacity":6}'
 terraform -chdir=infra plan -out=sandbox.tfplan
 # Review the plan and subscription before applying.
 terraform -chdir=infra apply sandbox.tfplan
@@ -77,7 +77,9 @@ requests
 
 Token metrics arrive under the `support-router` namespace. To split them by dimension, turn on **Custom metrics (Preview)** with dimensions under the Application Insights resource's usage and estimated costs. Terraform does not set this. Logs are kept for 30 days and add ingestion cost.
 
-The token budget is `TF_VAR_tokens_per_minute`, shared by all callers. Keep it within the deployment quota. It counts usage after each response, so concurrent calls can briefly exceed it. A 429 shows as `throttled`.
+There are two token budgets. `TF_VAR_tokens_per_caller_per_minute` (default 1,000) limits one caller, and `TF_VAR_tokens_per_minute` (default 6,000) is shared. The limit counts usage after each response, so a caller can pass their budget by one request, at most about 4,500 tokens for the largest ticket. Terraform keeps the shared budget that far above the per-caller one. Concurrent calls can still exceed both, and several busy callers can use up the shared budget. Keep it within the deployment quota, which the example sets with `capacity` 6. Check how many tokens a capacity unit gives for your model. A 429 shows as `throttled`.
+
+The gateway removes known backend headers that describe the deployment or quota. It cannot remove names it does not list, so the sandbox acceptance test fails on any unexpected response header. Add such a header to the outbound policy.
 
 ## Compare model versions
 

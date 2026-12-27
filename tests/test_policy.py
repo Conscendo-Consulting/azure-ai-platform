@@ -82,9 +82,11 @@ def test_grant_denial_precedes_input_validation_and_has_a_distinct_message():
 def test_model_spend_is_limited_and_measured_after_the_caller_is_checked():
     inbound = ElementTree.parse(POLICY).find("inbound")
     tags = [item.tag for item in inbound]
-    limit = inbound.find("llm-token-limit")
-    assert limit.get("tokens-per-minute") == "${tokens_per_minute}"
-    assert limit.get("counter-key") == "support-router"
+    caller, shared = inbound.findall("llm-token-limit")
+    assert caller.get("tokens-per-minute") == "${tokens_per_caller_per_minute}"
+    assert ".Subject" in caller.get("counter-key")
+    assert shared.get("tokens-per-minute") == "${tokens_per_minute}"
+    assert shared.get("counter-key") == "support-router"
     assert inbound.find("llm-emit-token-metric") is not None
     assert tags.index("rate-limit-by-key") < tags.index("llm-token-limit")
 
@@ -96,3 +98,21 @@ def test_every_reply_carries_a_request_id():
         assert root.find(f"{section}/{header}") is not None
     for reply in root.iter("return-response"):
         assert reply.find(header) is not None
+
+
+def test_backend_headers_are_removed_from_the_reply():
+    outbound = ElementTree.parse(POLICY).find("outbound")
+    removed = {
+        header.get("name")
+        for header in outbound.findall("set-header[@exists-action='delete']")
+    }
+    assert {
+        "apim-request-id",
+        "azureml-model-session",
+        "openai-processing-ms",
+        "x-ms-deployment-name",
+        "x-ms-region",
+        "x-ratelimit-remaining-requests",
+        "x-ratelimit-remaining-tokens",
+    } <= removed
+    assert not removed & {"Retry-After", "x-request-id", "Content-Type"}

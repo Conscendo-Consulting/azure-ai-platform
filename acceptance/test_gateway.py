@@ -15,6 +15,21 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+REPLY_HEADERS = {
+    "cache-control",
+    "connection",
+    "content-encoding",
+    "content-length",
+    "content-type",
+    "date",
+    "request-context",
+    "retry-after",
+    "strict-transport-security",
+    "transfer-encoding",
+    "vary",
+    "x-content-type-options",
+    "x-request-id",
+}
 ACCESS = os.getenv("ROUTER_ACCESS")
 if ACCESS == "denied":  # Original missing-role walkthrough.
     ACCESS = "missing-role"
@@ -105,6 +120,8 @@ def test_input_controls_and_rate_limit(signed):
     if (body["queue"], body["reason"]) != ("shipping", "accepted"):
         pytest.fail("Expected a complete shipping classification")
     UUID(reply.headers["x-request-id"])
+    if extra := set(reply.headers) - REPLY_HEADERS:
+        pytest.fail(f"Unexpected response headers: {sorted(extra)}")
     # Rejected blank inputs consume quota without another inference.
     for _ in range(9):
         status = signed().status_code
