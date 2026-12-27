@@ -323,12 +323,15 @@ def test_slow_calls_and_cost_per_correct_decision_are_reported(monkeypatch):
     assert priced["total"] == pytest.approx((20 * 2 + 2 * 8) / 1_000_000)
     assert priced["per_correct_decision"] == priced["total"]
     assert priced["calls_without_usage"] == 1
+    assert priced["complete"] is False
 
 
 def test_percentile_and_cost_without_a_correct_answer():
     assert percentile([5.0], 0.95) == 5.0
     result = score(cases("billing"), answers("shipping"))
-    assert cost(result, 1.0, 1.0)["per_correct_decision"] is None
+    priced = cost(result, 1.0, 1.0)
+    assert priced["complete"] is True
+    assert priced["per_correct_decision"] is None
 
 
 def test_one_price_alone_is_refused(capsys):

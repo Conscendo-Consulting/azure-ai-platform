@@ -69,6 +69,7 @@ def cost(report: dict, input_price: float, output_price: float) -> dict:
     return {
         "input_price_per_million": input_price,
         "output_price_per_million": output_price,
+        "complete": report["calls_without_usage"] == 0,
         "total": total,
         "per_correct_decision": total / correct if correct else None,
         # A call that returned no usage may still have been billed.

@@ -106,7 +106,9 @@ To enforce absolute limits, add options such as `--min-accuracy 0.90 --max-wrong
 
 Each report gives `latency_ms` at the 50th and 95th percentile and the slowest call, timed at the client around each request. Pacing delay is excluded. The bundled set is small, so its 95th percentile rests on a few calls.
 
-To compare spend, pass both `--input-price` and `--output-price` per million tokens from your own rate card. `cost.per_correct_decision` divides model token spend by correct decisions, so a cheaper model that sends more tickets to the wrong place can cost more per useful answer. It excludes gateway hours, logs and network, and understates spend when `calls_without_usage` is above zero.
+To compare spend, pass both `--input-price` and `--output-price` per million tokens from your own rate card. `cost.per_correct_decision` divides model token spend by correct decisions, so a cheaper model that sends more tickets to the wrong place can cost more per useful answer. The estimate excludes gateway hours, logs and network charges.
+
+Check `cost.complete` before comparing models. If any call lacks token counts, `cost.complete` is `false` and `cost.calls_without_usage` counts those calls. The total and cost per correct decision then include only reported usage and may understate spend. This flag measures usage coverage separately from scoring completeness.
 
 Use unique case IDs, nonblank categories and tickets, and expected queues of `billing`, `shipping` or `review`. Keep IDs and categories free of sensitive data. Reports store the UTC start time, mode, per-case decisions and reasons, token totals and observed model names. They omit ticket text. The optional Terraform metadata records the configured deployment, model version and a single digest of the policy template including its prompt. It describes the supplied configuration and cannot establish what Azure ran.
 
