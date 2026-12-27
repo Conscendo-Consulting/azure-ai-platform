@@ -3,7 +3,17 @@ from contextlib import nullcontext
 
 import pytest
 
-from gateway.evaluate import CASES, compare, cost, load, main, percentile, score
+from gateway.evaluate import (
+    CASES,
+    add_review_cost,
+    compare,
+    cost,
+    effort,
+    load,
+    main,
+    percentile,
+    score,
+)
 from gateway.routing import Completion, Unavailable
 
 
@@ -338,3 +348,59 @@ def test_one_price_alone_is_refused(capsys):
     with pytest.raises(SystemExit):
         main(["--input-price", "1"])
     assert "Provide both" in capsys.readouterr().err
+
+
+def test_review_work_can_outweigh_a_lower_token_bill():
+    expected = ("billing", "shipping", "review", "billing")
+
+    def compared(tokens_price, *labels):
+        result = score(cases(*expected), answers(*labels))
+        spend = cost(result, tokens_price, tokens_price)
+        work = effort(result, 3, 10)
+        add_review_cost(spend, work, 60, result["correct"])
+        return spend, work
+
+    careful, careful_work = compared(10, "billing", "shipping", "review", "billing")
+    cheap, cheap_work = compared(1, "billing", "review", "review", "shipping")
+
+    assert (careful_work["reviewed"], careful_work["corrected"]) == (1, 0)
+    assert careful_work["total_minutes"] == 3
+    assert (cheap_work["reviewed"], cheap_work["corrected"]) == (2, 1)
+    assert cheap_work["total_minutes"] == 16
+    assert cheap["per_correct_decision"] < careful["per_correct_decision"]
+    assert (
+        cheap["per_correct_decision_with_review"]
+        > careful["per_correct_decision_with_review"]
+    )
+
+
+def test_command_reports_effort_and_review_cost(tmp_path):
+    output = tmp_path / "report.json"
+    main(
+        [
+            "--output", str(output),
+            "--input-price", "1", "--output-price", "2",
+            "--review-minutes", "4", "--correction-minutes", "10",
+            "--hourly-rate", "30",
+        ]
+    )  # fmt: skip
+    report = json.loads(output.read_text())
+    work, spend = report["effort"], report["cost"]
+    assert work["total_minutes"] == work["reviewed"] * 4 + work["corrected"] * 10
+    assert spend["review_total"] == work["total_minutes"] / 2
+    assert spend["total_with_review"] == spend["total"] + spend["review_total"]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--review-minutes", "4"],
+        ["--review-minutes", "-1", "--correction-minutes", "1"],
+        ["--review-minutes", "nan", "--correction-minutes", "1"],
+        ["--hourly-rate", "30"],
+        ["--review-minutes", "4", "--correction-minutes", "1", "--hourly-rate", "30"],
+    ],
+)
+def test_incomplete_review_assumptions_are_refused(arguments):
+    with pytest.raises(SystemExit):
+        main(arguments)

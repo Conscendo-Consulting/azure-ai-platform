@@ -95,7 +95,7 @@ The calling application must store tickets and act on the decisions. The sample 
 uv run python -m gateway.evaluate
 ```
 
-The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. It also reports slow-request times and, with your token prices, model cost per correct decision. See [comparing model versions](docs/operations.md#compare-model-versions).
+The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. It also reports slow-request times and, with your token prices, model cost per correct decision. With the minutes you expect a person to spend on each review and each wrong route, it counts that work too, because it usually costs far more than the tokens. See [comparing model versions](docs/operations.md#compare-model-versions).
 
 ## From conscendo
 
