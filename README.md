@@ -18,10 +18,7 @@ This is a single-workload platform example. The local run uses deterministic fix
 | **Left out** | Ticket storage, queues, retries, private networking and a production API Management tier. |
 | **Status** | An illustrative example with synthetic data, not client work. CI tests run offline and against mocks and do not deploy to Azure. |
 
-**From conscendo**
-- [A model gateway on Azure API Management](https://conscendoconsulting.com/insights/azure-apim-model-gateway/) is the reference architecture for this sample.
-- [AI Infrastructure & Model Hosting](https://conscendoconsulting.com/services/model-hosting/) covers testing slow requests and cost per successful task before a release. The [comparison](docs/operations.md#compare-model-versions) here reports both for a small labeled set.
-- [API Management](https://conscendoconsulting.com/services/api-management/) and [AI application security](https://conscendoconsulting.com/services/ai-security/) cover the gateway and the permission checks.
+[A model gateway on Azure API Management](https://conscendoconsulting.com/insights/azure-apim-model-gateway/) is the reference architecture for this sample.
 
 ![Separate routing decisions from model content](docs/architecture.svg)
 
@@ -99,6 +96,11 @@ uv run python -m gateway.evaluate
 ```
 
 The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. It also reports slow-request times and, with your token prices, model cost per correct decision. See [comparing model versions](docs/operations.md#compare-model-versions).
+
+## From conscendo
+
+- [AI Infrastructure & Model Hosting](https://conscendoconsulting.com/services/model-hosting/) covers testing slow requests and cost per successful task before a release. The [comparison](docs/operations.md#compare-model-versions) here reports both for a small labeled set.
+- [API Management](https://conscendoconsulting.com/services/api-management/) and [AI application security](https://conscendoconsulting.com/services/ai-security/) cover the gateway and the permission checks.
 
 ## Further reading
 
