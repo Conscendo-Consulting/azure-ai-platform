@@ -80,13 +80,17 @@ def cost(report: dict, input_price: float, output_price: float) -> dict:
 def effort(report: dict, review_minutes: float, correction_minutes: float) -> dict:
     """The work left for people, from the minutes the caller assumes per ticket."""
     # Every ticket sent to review needs a person, whether or not review was right.
-    reviewed = sum(row["actual"] == "review" for row in report["results"].values())
+    reviews = [row for row in report["results"].values() if row["actual"] == "review"]
+    reviewed = len(reviews)
+    model_reviews = sum(row["reason"] in MODEL_REASONS for row in reviews)
     corrected = len(report["wrong_routes"])
     total = reviewed * review_minutes + corrected * correction_minutes
     return {
         "review_minutes_each": review_minutes,
         "correction_minutes_each": correction_minutes,
         "reviewed": reviewed,
+        "model_reviews": model_reviews,
+        "technical_reviews": reviewed - model_reviews,
         "corrected": corrected,
         "total_minutes": total,
         "minutes_per_ticket": total / len(report["results"]),

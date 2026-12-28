@@ -404,3 +404,16 @@ def test_command_reports_effort_and_review_cost(tmp_path):
 def test_incomplete_review_assumptions_are_refused(arguments):
     with pytest.raises(SystemExit):
         main(arguments)
+
+
+def test_effort_separates_technical_fallback_from_model_review():
+    report = score(
+        cases("review", "billing", "shipping"),
+        answers("review", Unavailable("timeout"), "billing"),
+    )
+    work = effort(report, 3, 10)
+    assert work["model_reviews"] == 1
+    assert work["technical_reviews"] == 1
+    assert work["reviewed"] == 2
+    assert work["corrected"] == 1
+    assert work["total_minutes"] == 16
