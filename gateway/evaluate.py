@@ -77,6 +77,36 @@ def cost(report: dict, input_price: float, output_price: float) -> dict:
     }
 
 
+def effort(report: dict, review_minutes: float, correction_minutes: float) -> dict:
+    """The work left for people, from the minutes the caller assumes per ticket."""
+    # Every ticket sent to review needs a person, whether or not review was right.
+    reviews = [row for row in report["results"].values() if row["actual"] == "review"]
+    reviewed = len(reviews)
+    model_reviews = sum(row["reason"] in MODEL_REASONS for row in reviews)
+    corrected = len(report["wrong_routes"])
+    total = reviewed * review_minutes + corrected * correction_minutes
+    return {
+        "review_minutes_each": review_minutes,
+        "correction_minutes_each": correction_minutes,
+        "reviewed": reviewed,
+        "model_reviews": model_reviews,
+        "technical_reviews": reviewed - model_reviews,
+        "corrected": corrected,
+        "total_minutes": total,
+        "minutes_per_ticket": total / len(report["results"]),
+    }
+
+
+def add_review_cost(spend: dict, work: dict, hourly_rate: float, correct: int) -> None:
+    """Keep model spend as it was and put the people beside it."""
+    spend["hourly_rate"] = hourly_rate
+    spend["review_total"] = work["total_minutes"] / 60 * hourly_rate
+    spend["total_with_review"] = spend["total"] + spend["review_total"]
+    spend["per_correct_decision_with_review"] = (
+        spend["total_with_review"] / correct if correct else None
+    )
+
+
 def score(
     cases: list[dict],
     complete: Callable[[str], Completion],
@@ -251,6 +281,17 @@ def main(argv: list[str] | None = None) -> None:
         "--output-price", type=float, help="Price per million output tokens"
     )
     parser.add_argument(
+        "--review-minutes", type=float, help="Minutes a person spends per review ticket"
+    )
+    parser.add_argument(
+        "--correction-minutes", type=float, help="Minutes to fix one wrong route"
+    )
+    parser.add_argument(
+        "--hourly-rate",
+        type=float,
+        help="Cost of a person's hour, in the currency of the token prices",
+    )
+    parser.add_argument(
         "--min-accuracy", type=float, help="Minimum fraction correct (0 to 1)"
     )
     parser.add_argument(
@@ -271,6 +312,22 @@ def main(argv: list[str] | None = None) -> None:
         p is not None and math.isfinite(p) and p >= 0 for p in prices
     ):
         parser.error("Provide both --input-price and --output-price, zero or more")
+    minutes = (args.review_minutes, args.correction_minutes)
+    if any(m is not None for m in minutes) and not all(
+        m is not None and math.isfinite(m) and m >= 0 for m in minutes
+    ):
+        parser.error(
+            "Provide both --review-minutes and --correction-minutes, zero or more"
+        )
+    if args.hourly_rate is not None and not (
+        math.isfinite(args.hourly_rate)
+        and args.hourly_rate >= 0
+        and args.review_minutes is not None
+        and args.input_price is not None
+    ):
+        parser.error(
+            "--hourly-rate is zero or more and needs the minutes and both token prices"
+        )
     if bool(args.gateway) != bool(args.audience):
         parser.error("Provide both --gateway and --audience for Azure")
     if args.gateway and not re.fullmatch(ORIGIN, args.gateway):
@@ -331,6 +388,12 @@ def main(argv: list[str] | None = None) -> None:
     result["deployment"] = deployment
     if args.input_price is not None:
         result["cost"] = cost(result, args.input_price, args.output_price)
+    if args.review_minutes is not None:
+        result["effort"] = effort(result, args.review_minutes, args.correction_minutes)
+        if args.hourly_rate is not None:
+            add_review_cost(
+                result["cost"], result["effort"], args.hourly_rate, result["correct"]
+            )
     result["limits"] = {
         "min_accuracy": args.min_accuracy,
         "max_wrong_routes": args.max_wrong_routes,

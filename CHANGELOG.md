@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The model comparison can count human work: `--review-minutes` and `--correction-minutes` report it in minutes, and `--hourly-rate` adds it to cost per correct decision. Existing report fields and baselines are unchanged.
+
 ## 0.4.0 · 2026-12-27
 
 **Comparing models.** Supply both `--input-price` and `--output-price` per million tokens. Check `cost.complete` before comparing spend. Missing usage can understate cost even when all decisions were scored. Existing versioned baselines remain compatible.

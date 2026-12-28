@@ -95,7 +95,18 @@ The calling application must store tickets and act on the decisions. The sample 
 uv run python -m gateway.evaluate
 ```
 
-The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. It also reports slow-request times and, with your token prices, model cost per correct decision. See [comparing model versions](docs/operations.md#compare-model-versions).
+The [labeled set](evals/tickets.jsonl) holds synthetic clear, ambiguous, out of scope and hostile tickets. Offline this runs the keyword fixture, which exercises the command and says nothing about a model. Save a gateway report as the baseline for the next model version. The comparison checks the dataset and execution mode, flags new or changed wrong destinations and supports optional accuracy and routing limits. It also reports slow-request times and, with your token prices, model cost per correct decision. With the minutes you expect a person to spend on each review and each wrong route, it counts that work too, because it usually costs far more than the tokens. See [comparing model versions](docs/operations.md#compare-model-versions).
+
+### When a lower token bill costs more
+
+Suppose 100 synthetic tickets each have a known automatic destination. A review takes three minutes, a correction takes ten and staff time costs $60 per hour. Both models report complete token usage.
+
+| Model | Tokens billed (USD) | Reviews | Wrong routes | Correct decisions | Staff time | Total cost | Cost per correct decision |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | $1 | 10 | 5 | 85 | 80 min | $81 | $0.95 |
+| B | $4 | 4 | 1 | 95 | 22 min | $26 | $0.27 |
+
+Model B costs $3 more in tokens and saves 58 minutes of work. These figures illustrate the calculation. Use your own measured times with `--review-minutes`, `--correction-minutes` and `--hourly-rate` alongside both token prices. Check `effort.technical_reviews` before attributing extra work to a model.
 
 ## From conscendo
 
