@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 · 2026-12-27
 
-- The model comparison can count human work: `--review-minutes` and `--correction-minutes` report it in minutes, and `--hourly-rate` adds it to cost per correct decision. Existing report fields and baselines are unchanged.
+- The effort report separates scored model reviews from technical fallbacks such as timeouts.
+- The model comparison can count human work. `--review-minutes` and `--correction-minutes` report it in minutes, and `--hourly-rate` adds it to cost per correct decision. Existing report fields and baselines are unchanged.
 
 ## 0.4.0 · 2026-12-27
 
